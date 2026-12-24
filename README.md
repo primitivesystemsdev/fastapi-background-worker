@@ -128,6 +128,15 @@ def read_match(key: Key, owner=Depends(current_owner)):
     return reports.receipt(owner, key, row.revision, row.batch)
 ```
 
+If you use [FastAPI’s multi-file layout](https://fastapi.tiangolo.com/tutorial/bigger-applications/),
+copy `handoff.py` and `report_jobs/` together into `app/` and retain the license.
+Use `from app.handoff import ReportHandoff` and
+`from app.report_jobs.routes import Key` above. Run the
+[queue commands](report_jobs/README.md#connect-your-existing-app) from
+inside `app/` so the worker can start without importing your web app.
+Give both processes the same absolute path to the private queue. A relative
+path can point at a different file when you change directories.
+
 Pass the batch as a dictionary. Keep the same private queue path as the
 worker. A pending submission returns 202. A completed replay or a matching
 read returns 200. Both handlers return JSON with no-store caching.
