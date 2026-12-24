@@ -1,0 +1,31 @@
+# Include only reviewed starter files. Leave local state and tooling behind.
+_exclude:
+  - '*'
+  - '!/{{ _copier_conf.answers_file }}'
+  - '!/.gitattributes'
+  - '!/.gitignore'
+  - '!/AGENTS.md'
+  - '!/LICENSE'
+  - '!/README.md'
+  - '!/app.py'
+  - '!/demo.py'
+  - '!/handoff.py'
+  - '!/pyproject.toml'
+  - '!/report_jobs/README.md'
+  - '!/report_jobs/__init__.py'
+  - '!/report_jobs/__main__.py'
+  - '!/report_jobs/calculation.py'
+  - '!/report_jobs/jobs.py'
+  - '!/report_jobs/routes.py'
+  - '!/report_jobs/test_jobs.py'
+  - '!/test_handoff.py'
+  - '!/test_payment_commit.py'
+  - '!/test_restart.py'
+  - '!/uv.lock'
+  - '!/worker.sha256'
+
+_message_after_copy: |
+  In your new project, review demo.py and report_jobs/calculation.py.
+  To try a synthetic restart with Python 3.11+ and uv, run
+  uv run --locked --group demo python -B test_restart.py
+  The first run may download packages.
