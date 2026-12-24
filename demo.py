@@ -10,7 +10,7 @@ from pathlib import Path
 from httpx import ASGITransport, AsyncClient
 
 from app import create_app
-from report_jobs.jobs import encode
+from report_jobs.jobs import REVISION, encode
 
 # Review calculation.py before changing this pin. Never approve a digest on load.
 REVIEWED = "c30f883cd0d825adebbfa73f635be3e89ac3d5fa3bfb42c727e70d6f8bd30407"
@@ -24,6 +24,10 @@ async def request(action, key):
     database = Path(os.environ.get("REPORT_DB", ""))
     if not database.is_absolute() or not database.is_file():
         raise SystemExit("Set REPORT_DB to the absolute path of your initialized queue.")
+    if action == "approve" and REVISION != REVIEWED:
+        raise SystemExit(
+            "calculation.py changed. Review the new calculation before updating REVIEWED in demo.py."
+        )
     batch = BATCHES[key]
 
     def demo_owner():
@@ -52,6 +56,11 @@ async def request(action, key):
         expected = hashlib.sha256(encode(batch).encode()).hexdigest()
         if (receipt["id"], receipt["revision"], receipt["inputSha256"]) != (key, REVIEWED, expected):
             raise SystemExit("Receipt mismatch. Stop and check the original request and release.")
+        if receipt["state"] == "pending" and REVISION != receipt["revision"]:
+            raise SystemExit(
+                f"GET {path} pending. Run the original worker with the same REPORT_DB "
+                f"and calculation.py SHA-256 {receipt['revision']}. Do not approve again."
+            )
         print(f"GET {path} {receipt['state']}")
         if receipt["state"] == "succeeded":
             print(json.dumps(receipt["result"], sort_keys=True))
