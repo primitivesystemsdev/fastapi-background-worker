@@ -19,11 +19,12 @@ uv run --isolated --no-project --with fastapi==0.168.3 --with httpx==0.29.0 \
   python -EB -m unittest -v report_jobs.test_jobs
 ```
 
-Expect two passing tests. The first submits different batches for two
+Expect five passing tests. One submits different batches for two
 synthetic owners (`1` and `UUID(int=1)`) using the same request ID.
 It drops the approval grants and reads the results after two separate
-worker processes finish. The second checks that replacement code
-leaves old work pending. Neither opens a port or uses a real account.
+worker processes finish. The others check request pickup and that
+replacement code, even with only new line endings, leaves old work
+pending and reports it. None opens a port or uses a real account.
 
 ## Connect your existing app
 
@@ -39,6 +40,11 @@ export REPORT_DB="$HOME/.report-jobs/reports.sqlite"
 mkdir -m 700 "$HOME/.report-jobs" &&
   python -EBS -m report_jobs init "$REPORT_DB"
 ```
+
+Stop if either command fails. An existing file may hold approved work.
+If the worker cannot open it, check the absolute path, disk mount and
+permissions in both terminals. Keep the original queue. Running `init` at
+a new path would leave the old requests behind.
 
 Mount the router in your existing FastAPI app. Here `current_owner` is
 your app's authentication dependency. It must check access on every read
@@ -96,6 +102,34 @@ mode. If SQLite needs to roll back an interrupted write, they retry once
 with write access to the existing file. Keep the journal in place and
 allow writes to the file and its directory for recovery. Neither operation
 creates a missing queue.
+
+## Recover work left by an upgrade
+
+`work` exits with status 1 if it finds no job for its own revision but
+approved work is pending under another. An empty or fully completed queue
+exits with 0. This check is read-only and runs only when no job was saved.
+
+Changing only the line endings of `calculation.py` also changes its revision.
+Use the release that accepted the original work.
+
+1. Keep the queue file. Do not run `init`, edit rows or approve again.
+2. Restore the original reviewed release and its Python environment in a
+   separate directory. Keep the package name and exact file bytes.
+3. GET a pending receipt as its owner. From the restored package's parent,
+   compare its `revision` with the output of this command. Stop if they differ.
+
+   ```sh
+   python -ISB -c 'import hashlib, pathlib
+   print(hashlib.sha256(pathlib.Path("report_jobs/calculation.py").read_bytes()).hexdigest())'
+   ```
+
+4. From that same directory, run
+   `python -EBS -m report_jobs work "$REPORT_DB"` once per job, using the
+   original absolute path. Then return to the new release.
+
+Older releases can report no work and exit successfully while jobs for a
+different revision remain pending. Check the saved receipts again. Run
+newer work from its own reviewed release.
 
 ## Adapt the calculation
 
