@@ -5,6 +5,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 
@@ -13,13 +14,21 @@ class RestartTest(unittest.TestCase):
         directory = self.enterContext(TemporaryDirectory())
         database = str(Path(directory).resolve() / "private queue.sqlite")
 
-        def invoke(*args):
+        root = Path(__file__).resolve().parent
+
+        def invoke(*args, project=root, error=None):
             result = subprocess.run(
-                [sys.executable, *args], cwd=Path(__file__).resolve().parent,
+                [sys.executable, *args], cwd=project,
                 env={**os.environ, "REPORT_DB": database},
-                check=True, stdout=subprocess.PIPE, text=True, timeout=30,
+                capture_output=True, text=True, timeout=30,
             )
-            print(result.stdout.strip(), flush=True)
+            if error:
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(error, result.stderr)
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            if project == root:
+                print(result.stdout.strip(), flush=True)
             return result.stdout.splitlines()
 
         def worker(action):
@@ -29,9 +38,22 @@ class RestartTest(unittest.TestCase):
         self.assertEqual(invoke("-B", "demo.py", "approve", "march"),
                          ["POST /reports/march 202 (reply body discarded)"])
         self.assertEqual(invoke("-B", "demo.py", "receipt", "march"), ["GET /reports/march pending"])
+
+        # A later checkout can read the receipt but its worker will skip this job.
+        edited = Path(directory) / "edited"
+        (edited / "report_jobs").mkdir(parents=True)
+        for name in ("app.py", "demo.py", "report_jobs/__init__.py", "report_jobs/jobs.py",
+                     "report_jobs/routes.py", "report_jobs/calculation.py"):
+            copyfile(root / name, edited / name)
+        with (edited / "report_jobs/calculation.py").open("a") as source:
+            source.write("\n# changed revision\n")
+        invoke("-B", "demo.py", "receipt", "march", project=edited, error="Run the original worker")
+        invoke("-B", "demo.py", "approve", "april", project=edited, error="calculation.py changed")
+
         worker("work")
-        self.assertEqual(invoke("-B", "demo.py", "receipt", "march"),
-                         ["GET /reports/march succeeded", '{"minimumInvoices": 2}'])
+        expected = ["GET /reports/march succeeded", '{"minimumInvoices": 2}']
+        for project in (root, edited):
+            self.assertEqual(invoke("-B", "demo.py", "receipt", "march", project=project), expected)
         self.assertEqual(worker("work"), ["No pending jobs for this calculation revision."])
 
 

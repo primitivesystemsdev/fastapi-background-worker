@@ -60,6 +60,12 @@ uv run --locked --group demo python -EBS -m report_jobs work "$REPORT_DB" &&
   uv run --locked --group demo python -B demo.py receipt march
 ```
 
+After an edit to `calculation.py`, the new worker skips older jobs.
+For a pending job, use the original release with the same `REPORT_DB`.
+Review the new calculation before changing `REVIEWED` in `demo.py` for
+new requests. Once you change that pin, check old receipts from the
+original release too.
+
 Try `april` with the same queue and a new approval. Start at `approve april`,
 then use `receipt april` around the worker step. The extra 125-cent invoice
 brings the answer down to one. Use a new key for each new batch.
