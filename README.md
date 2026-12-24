@@ -30,6 +30,14 @@ discards the POST response body and exits that process. It checks the receipt
 by GET, runs a separate worker, checks the result and confirms a second worker
 has nothing to do. The temporary queue is removed when the test ends.
 
+**Using PyCharm 2026.3?** Open the starter as a new project outside other
+workspaces. In its terminal run `uv sync --locked --group demo`, then select
+the project's `.venv` interpreter. Choose
+[FastAPI worker recovery](.run/fastapi-worker.run.xml) and click **Run**.
+It checks the restart, owner isolation and payment handoff in temporary
+databases. If a plain `uv sync` removes `httpx`, repeat the sync with
+`--group demo`.
+
 ## Keep your own queue
 
 From Bash or Zsh, review [the calculation](report_jobs/calculation.py) and the

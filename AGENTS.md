@@ -22,5 +22,8 @@
   state, commit private data or expose the demo as a public endpoint.
 - Before handing off, run
   `uv run --locked --group demo python -B -m unittest -v test_restart test_handoff report_jobs.test_jobs`.
+  In a [standalone PyCharm project](README.md#try-a-restart), an approved
+  run of `FastAPI worker recovery` covers these tests and the payment
+  commit check. Wait for exit code 0 and verify the saved result.
   Report untested paths. See [the queue contract](report_jobs/README.md)
   for ownership, revision changes and recovery.
