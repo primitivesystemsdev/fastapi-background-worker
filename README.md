@@ -88,6 +88,54 @@ initialize a replacement just to check an earlier request.
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
 
+### Already have the invoices on your server?
+
+Keep your existing handlers. [ReportHandoff](handoff.py) registers no routes.
+It applies the starter's strict batch validation and approval check before
+saving. The lower-level `Jobs.submit` expects those checks to be done already.
+
+Use synchronous handlers with your existing authentication, access checks
+and CSRF protection. In this example `payments.for_owner` loads a committed,
+immutable snapshot by authenticated owner and key, or raises 404. Keep the
+original approved revision and ordered batch with that snapshot. Keep
+`approved` as the [server-side policy](report_jobs/README.md#connect-your-existing-app).
+
+```python
+from fastapi import Depends
+from handoff import ReportHandoff
+from report_jobs.routes import Key
+
+reports = ReportHandoff(database, approved)
+
+
+# Your existing POST handler
+def request_match(key: Key, owner=Depends(current_owner)):
+    row = payments.for_owner(owner, key)
+    return reports.submit(owner, key, row.revision, row.batch)
+
+
+# Your existing GET handler
+def read_match(key: Key, owner=Depends(current_owner)):
+    row = payments.for_owner(owner, key)
+    return reports.receipt(owner, key, row.revision, row.batch)
+```
+
+Pass the batch as a dictionary. Keep the same private queue path as the
+worker. A pending submission returns 202. A completed replay or a matching
+read returns 200. Both handlers return JSON with no-store caching.
+
+The two databases commit separately. If the POST reply goes missing,
+call the read handler with the original key. It verifies the revision and
+input digest without requiring another grant. Stop on a missing receipt,
+mismatch or unavailable queue. Never grant approval to recover an answer.
+
+[Run the existing-handler test](test_handoff.py) with synthetic records,
+two owners and a separate worker. It needs no listening port.
+
+```sh
+uv run --locked --group demo python -B test_handoff.py
+```
+
 ## Source
 
 This starter includes the app, demo, tests, worker and [coding agent guide](AGENTS.md).

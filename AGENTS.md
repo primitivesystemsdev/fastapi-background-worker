@@ -8,6 +8,9 @@
   and `report_jobs/calculation.py` for the pure function. Keep the function
   self-contained with the standard library. Update the synthetic batches and
   expected results with any intentional contract change.
+- When the host already owns the approved batch, use `handoff.ReportHandoff`
+  inside its synchronous handlers. Load the original snapshot by owner and
+  key. Keep amounts and the reviewed revision on the server.
 - Keep the demo identity inside `demo.py`. In a real app derive the owner from
   authentication. Check operator approval server-side for the exact owner,
   request ID, input and revision. Never auto-approve a new revision or replace
@@ -18,6 +21,6 @@
   journal and matching calculation release. Never initialize over existing
   state, commit private data or expose the demo as a public endpoint.
 - Before handing off, run
-  `uv run --locked --group demo python -B -m unittest -v test_restart report_jobs.test_jobs`.
+  `uv run --locked --group demo python -B -m unittest -v test_restart test_handoff report_jobs.test_jobs`.
   Report untested paths. See [the queue contract](report_jobs/README.md)
   for ownership, revision changes and recovery.
