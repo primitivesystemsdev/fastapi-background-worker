@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="FastAPI worker recovery" type="PythonConfigurationType" factoryName="Python">
+    <option name="IS_MODULE_SDK" value="true" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="RUN_TOOL" value="false" />
+    <option name="INTERPRETER_OPTIONS" value="-B" />
+    <option name="MODULE_MODE" value="true" />
+    <option name="SCRIPT_NAME" value="unittest" />
+    <option name="PARAMETERS" value="-v test_restart test_handoff report_jobs.test_jobs test_payment_commit" />
+    <method v="2" />
+  </configuration>
+</component>

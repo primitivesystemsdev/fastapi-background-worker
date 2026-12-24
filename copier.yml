@@ -4,6 +4,7 @@ _exclude:
   - '!/{{ _copier_conf.answers_file }}'
   - '!/.gitattributes'
   - '!/.gitignore'
+  - '!/.run/fastapi-worker.run.xml'
   - '!/AGENTS.md'
   - '!/LICENSE'
   - '!/README.md'
