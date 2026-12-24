@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 
 from demo import REVIEWED
@@ -41,9 +41,10 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
         owner, other = UUID(int=1), 1
         records = {(owner, "march"): (REVIEWED, batch), (other, "march"): (REVIEWED, batch)}
         grants = []
+        refreshes = []
         url = "/api/payments/march/match"
 
-        def client(identity):
+        def client(identity, *, cache_down=False):
             app = FastAPI()
 
             def approved(user, key, revision, data):
@@ -60,9 +61,16 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
                     raise HTTPException(404)
                 return user, key, *record
 
+            def refresh_cache(user, key):
+                refreshes.append((user, key))
+                if cache_down:
+                    raise RuntimeError("Cache offline")
+
             @app.post("/api/payments/{key}/match")
-            def queue(record=Depends(payment)):
-                return reports.submit(*record)
+            def queue(tasks: BackgroundTasks, record=Depends(payment)):
+                response = reports.submit(*record)
+                tasks.add_task(refresh_cache, record[0], record[1])
+                return response
 
             @app.get("/api/payments/{key}/match")
             def read(record=Depends(payment)):
@@ -71,7 +79,9 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             paths = app.openapi()["paths"]
             self.assertEqual(list(paths), ["/api/payments/{key}/match"])
             self.assertNotIn("requestBody", paths["/api/payments/{key}/match"]["post"])
-            return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+            # Observe the response already sent before the simulated callback failure.
+            transport = ASGITransport(app=app, raise_app_exceptions=not cache_down)
+            return AsyncClient(transport=transport, base_url="http://test")
 
         async with client(owner) as api:
             self.assertEqual((await api.post(url)).status_code, 403)
@@ -80,7 +90,10 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await api.post(url)).status_code, 422)
             records[owner, "march"] = REVIEWED, batch
             self.assertEqual((await api.get(url)).status_code, 404)
+        self.assertEqual(refreshes, [])
+        async with client(owner, cache_down=True) as api:
             self.assertEqual((await api.post(url)).status_code, 202)  # Drop the reply.
+        self.assertEqual(refreshes, [(owner, "march")])
 
         grants.clear()
         async with client(other) as api:
@@ -106,12 +119,14 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result.json(), {
                 **receipt, "state": "succeeded", "result": {"minimumInvoices": 2}
             })
+            self.assertEqual(refreshes, [(owner, "march")])
             grants.append((owner, "march", REVIEWED, batch))
             self.assertEqual((await api.post(url)).status_code, 200)
             changed = {**batch, "invoices": [75, 50]}
             records[owner, "march"] = REVIEWED, changed
             grants.append((owner, "march", REVIEWED, changed))
             self.assertEqual((await api.post(url)).status_code, 409)
+        self.assertEqual(refreshes, [(owner, "march")] * 2)
         self.assertFalse(Jobs(path).work_one())
 
 

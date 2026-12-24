@@ -8,7 +8,7 @@ one SQLite file on the same machine.
 Keep quick calculations in the request. For a short callback that can be
 lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.com/tutorial/background-tasks/).
 Choose this worker when you need to pick up a saved job after the app exits.
-The example uses tiny amounts so you can see the handoff in seconds.
+You can [keep a short callback and move only the report](#already-have-the-invoices-on-your-server).
 
 Already using the [Full Stack FastAPI Template](https://github.com/primitivesystemsdev/examples/blob/main/python/first_worker/full-stack-fastapi.md)?
 Keep its sign-in and add the report router to the backend. The guide
@@ -135,6 +135,26 @@ def read_match(key: Key, owner=Depends(current_owner)):
     return reports.receipt(owner, key, row.revision, row.batch)
 ```
 
+**Already using `BackgroundTasks`?** Remove the slow calculation from the
+callback list, but keep short work like refreshing your app's cache. Replace
+the POST handler above with this version only if `refresh_cache` is safe
+to lose or repeat. A successful POST replay runs it again.
+
+```python
+from fastapi import BackgroundTasks
+
+
+def request_match(key: Key, tasks: BackgroundTasks, owner=Depends(current_owner)):
+    row = payments.for_owner(owner, key)
+    response = reports.submit(owner, key, row.revision, row.batch)
+    tasks.add_task(refresh_cache, owner, key)
+    return response
+```
+
+Call `reports.submit` in the handler so the receipt exists before FastAPI
+sends 202. If you schedule the save with `add_task`, an earlier callback
+[can fail and skip the save](https://www.starlette.dev/background/#backgroundtasks).
+
 If you use [FastAPI’s multi-file layout](https://fastapi.tiangolo.com/tutorial/bigger-applications/),
 copy `handoff.py` and `report_jobs/` together into `app/` and retain the license.
 Use `from app.handoff import ReportHandoff` and
@@ -154,7 +174,8 @@ input digest without requiring another grant. Stop on a missing receipt,
 mismatch or unavailable queue. Never grant approval to recover an answer.
 
 [Run the existing-handler test](test_handoff.py) with synthetic records,
-two owners and a separate worker. It needs no listening port.
+two owners and a separate worker. It fails the cache refresh after 202,
+then recovers the match by GET. It needs no listening port.
 
 ```sh
 uv run --locked --group demo python -B test_handoff.py
