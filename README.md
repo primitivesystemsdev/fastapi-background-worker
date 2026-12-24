@@ -14,6 +14,9 @@ Already using the [Full Stack FastAPI Template](https://github.com/primitivesyst
 Keep its sign-in and add the report router to the backend. The guide
 includes a restart test with two users and a temporary queue.
 
+Using a server-rendered form? [Read an approved invoice match after closing
+the tab](#did-the-match-start-before-i-closed-the-tab).
+
 ## Try a restart
 
 Choose **Use this template** on GitHub, download the files or [start with
@@ -167,6 +170,60 @@ grant. Your app's request flag alone cannot confirm acceptance.
 ```sh
 uv run --locked --group demo python -B test_payment_commit.py
 ```
+
+### Did the match start before I closed the tab?
+
+Check the original request without another POST.
+Use [report_status](report_status.py) to add a read-only HTML page beside the
+handlers above, with the same `reports`, `payments` and `current_owner`.
+
+```python
+from fastapi import Depends, Request
+from fastapi.responses import HTMLResponse
+from report_jobs.routes import Key
+from report_status import report_status
+
+
+@app.get("/payments/{key}/report", response_class=HTMLResponse)
+def match_status(key: Key, request: Request, owner=Depends(current_owner)):
+    row = payments.for_owner(owner, key)
+    return report_status(
+        reports, owner, key, row.revision, row.batch, request.url.query
+    )
+```
+
+Every check repeats your access and snapshot lookups. Take no amounts from
+the browser. Pass the original query string. The handler accepts an empty
+query or `check=1` through `check=5`. In the `app/` layout, copy `report_status.py` too and
+import from `app.report_status`.
+
+The links assume the app is mounted at `/`. Open `/payments/march/report` directly
+to check a pending request with a manual refresh link and no JavaScript.
+If your existing page already loads a trusted copy of htmx, you can load the
+status into a panel. Render the original key on the server in place of `march`.
+
+```html
+<div id="match-status">
+  <a href="/payments/march/report" hx-get="/payments/march/report"
+     hx-target="#match-status">Check saved match</a>
+</div>
+```
+
+A pending reply schedules the [next GET after five seconds](https://htmx.org/attributes/hx-trigger/),
+up to five times. If checks stop or the panel stalls, open the manual link. A
+404 means there is no visible receipt. On 409 check the original input and
+revision. On 503 check the queue mount. Keep the original ID in all three
+cases. The fragment [disables htmx history caching](https://htmx.org/attributes/hx-history/).
+
+[Try the handler offline](test_report_status.py) with synthetic payments and
+a temporary queue. The test exercises the HTTP responses directly. Setup
+can download dependencies.
+
+```sh
+uv run --locked --group demo python -B test_report_status.py
+```
+
+### Reopen the match in NiceGUI
 
 For a NiceGUI app, [reopen an approved invoice match](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/nicegui_match)
 after the UI server stops. This optional example lives in the full checkout.
