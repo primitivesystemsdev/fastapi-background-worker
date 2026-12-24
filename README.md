@@ -136,6 +136,21 @@ two owners and a separate worker. It needs no listening port.
 uv run --locked --group demo python -B test_handoff.py
 ```
 
+If your handler records a request in your own database, **finish that
+transaction before calling `reports.submit`**. Even a `return` expression
+inside `with db:` runs before SQLite commits. A failed commit could leave
+a job in the queue for a request your app rolled back.
+
+[Try the payment transaction test](test_payment_commit.py). It uses a
+saved snapshot, integer owners and two disposable SQLite files. It forces
+a failed commit, then interrupts access to the queue after a successful
+commit. The test checks the original queue before retrying under the same
+grant. Your app's request flag alone cannot confirm acceptance.
+
+```sh
+uv run --locked --group demo python -B test_payment_commit.py
+```
+
 ## Source
 
 This starter includes the app, demo, tests, worker and [coding agent guide](AGENTS.md).
