@@ -10,6 +10,10 @@ lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.
 Choose this worker when you need to pick up a saved job after the app exits.
 The example uses tiny amounts so you can see the handoff in seconds.
 
+Already using the [Full Stack FastAPI Template](https://github.com/primitivesystemsdev/examples/blob/main/python/first_worker/full-stack-fastapi.md)?
+Keep its sign-in and add the report router to the backend. The guide
+includes a restart test with two users and a temporary queue.
+
 ## Try a restart
 
 Choose **Use this template** on GitHub or download the files. Open a terminal
