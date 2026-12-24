@@ -7,8 +7,12 @@ from fastapi import HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import TypeAdapter
 
-from report_jobs.jobs import Conflict, Jobs, encode, owner_key
-from report_jobs.routes import Batch, Key
+if __spec__ is not None and __spec__.parent:
+    from .report_jobs.jobs import Conflict, Jobs, encode, owner_key
+    from .report_jobs.routes import Batch, Key
+else:
+    from report_jobs.jobs import Conflict, Jobs, encode, owner_key
+    from report_jobs.routes import Batch, Key
 
 _KEY = TypeAdapter(Key)
 _PRIVATE = {"Cache-Control": "no-store"}

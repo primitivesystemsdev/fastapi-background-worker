@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import shutil
 import subprocess
 import sys
 import unittest
@@ -18,6 +19,21 @@ from report_jobs.jobs import Jobs, encode
 
 
 class HandoffTest(unittest.IsolatedAsyncioTestCase):
+    def test_handoff_inside_existing_package(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        (root / "report_jobs.py").touch()  # The host already uses this name.
+        package = root / "app"
+        (package / "report_jobs").mkdir(parents=True)
+        (package / "__init__.py").touch()
+        source = Path(__file__).resolve().parent
+        shutil.copyfile(source / "handoff.py", package / "handoff.py")
+        for name in ("__init__.py", "jobs.py", "routes.py", "calculation.py"):
+            shutil.copyfile(source / "report_jobs" / name, package / "report_jobs" / name)
+        subprocess.run(
+            [sys.executable, "-EB", "-c", "from app.handoff import ReportHandoff"],
+            cwd=root, check=True, timeout=15,
+        )
+
     async def test_server_side_batch(self):
         path = Path(self.enterContext(TemporaryDirectory())) / "reports.sqlite"
         Jobs(path).init()
