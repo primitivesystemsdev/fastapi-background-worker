@@ -16,8 +16,8 @@ includes a restart test with two users and a temporary queue.
 
 ## Try a restart
 
-Choose **Use this template** on GitHub or download the files. Open a terminal
-at the repository root.
+Choose **Use this template** on GitHub, download the files or [start with
+Copier](#start-with-copier). Open a terminal at the project root.
 With Python 3.11+ and uv, run this synthetic test. The first run may download
 dependencies. It needs no account, credentials, server or open port.
 
@@ -150,6 +150,41 @@ grant. Your app's request flag alone cannot confirm acceptance.
 ```sh
 uv run --locked --group demo python -B test_payment_commit.py
 ```
+
+## Start with Copier
+
+Use [Copier](https://copier.readthedocs.io/en/stable/generating/) if you
+want to bring later changes into your own project. Review a [commit](https://github.com/primitivesystemsdev/fastapi-background-worker/commits/main)
+that includes `copier.yml`. Set `WORKER_SHA` to its full 40-character SHA.
+With Git and Copier (tested with 9.19.2), run this in Bash or Zsh outside
+existing projects.
+
+```sh
+(
+  [[ ${WORKER_SHA:-} =~ ^[0-9a-f]{40}$ ]] || {
+    echo 'Set WORKER_SHA to the full commit SHA.' >&2
+    exit 1
+  }
+  mkdir -m 700 invoice-app &&
+    copier copy --skip-tasks --vcs-ref="$WORKER_SHA" \
+      gh:primitivesystemsdev/fastapi-background-worker invoice-app
+)
+```
+
+Check the commit in `.copier-answers.yml` before running anything. In
+`invoice-app`, [try the restart](#try-a-restart). Copying starts no job.
+
+Lost the unmodified demo after approving `march`? Repeat the copy in a
+different parent folder with `WORKER_SHA` set to the original answers file’s
+`_commit`. Restore the original `REPORT_DB` path and [check the receipt](#keep-your-own-queue)
+before running a worker. Skip initialization and approval. If you edited
+the calculation, you need your own matching revision.
+
+For updates, commit your edits and the answers file in your own Git repo.
+Finish pending work with the original calculation and keep that checkout
+and its private queue. On a clean branch, set `WORKER_SHA` to a newer reviewed
+commit and run `copier update --skip-tasks --vcs-ref="${WORKER_SHA:?}"`.
+Review the diff and rerun the restart test. Copier does not migrate SQLite.
 
 ## Source
 
