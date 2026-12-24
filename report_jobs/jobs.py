@@ -115,6 +115,26 @@ class Jobs:
             SELECT owner, request_id, payload FROM app_jobs
             WHERE result IS NULL AND revision=? ORDER BY rowid LIMIT 1
         """, (self.revision,))
+        return self._run(job)
+
+    def has_other_pending(self):
+        """Report whether another revision has pending work, without write access."""
+        with self.connect("ro") as db:
+            return db.execute("""
+                SELECT 1 FROM app_jobs WHERE result IS NULL AND revision<>? LIMIT 1
+            """, (self.revision,)).fetchone() is not None
+
+    def work_request(self, owner, key):
+        """Run only this owner's pending request at the current revision."""
+        if type(key) is not str or not key:
+            raise ValueError("Expected a nonempty request ID.")
+        job = self._fetch_one("""
+            SELECT owner, request_id, payload FROM app_jobs
+            WHERE owner=? AND request_id=? AND revision=? AND result IS NULL
+        """, (owner_key(owner), key, self.revision))
+        return self._run(job)
+
+    def _run(self, job):
         if not job:
             return False
 

@@ -42,14 +42,17 @@ class RestartTest(unittest.TestCase):
         # A later checkout can read the receipt but its worker will skip this job.
         edited = Path(directory) / "edited"
         (edited / "report_jobs").mkdir(parents=True)
-        for name in ("app.py", "demo.py", "report_jobs/__init__.py", "report_jobs/jobs.py",
-                     "report_jobs/routes.py", "report_jobs/calculation.py"):
+        for name in ("app.py", "demo.py", "report_jobs/__init__.py", "report_jobs/__main__.py",
+                     "report_jobs/jobs.py", "report_jobs/routes.py", "report_jobs/calculation.py"):
             copyfile(root / name, edited / name)
         with (edited / "report_jobs/calculation.py").open("a") as source:
             source.write("\n# changed revision\n")
         invoke("-B", "demo.py", "receipt", "march", project=edited, error="Run the original worker")
         invoke("-B", "demo.py", "approve", "april", project=edited, error="calculation.py changed")
 
+        invoke("-EBS", "-m", "report_jobs", "work", database, project=edited,
+               error="another calculation revision")
+        self.assertEqual(invoke("-B", "demo.py", "receipt", "march"), ["GET /reports/march pending"])
         worker("work")
         expected = ["GET /reports/march succeeded", '{"minimumInvoices": 2}']
         for project in (root, edited):

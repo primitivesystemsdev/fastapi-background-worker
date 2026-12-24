@@ -71,8 +71,12 @@ uv run --locked --group demo python -EBS -m report_jobs work "$REPORT_DB" &&
   uv run --locked --group demo python -B demo.py receipt march
 ```
 
-After an edit to `calculation.py`, the new worker skips older jobs.
-For a pending job, use the original release with the same `REPORT_DB`.
+If `work` exits with status 1 and says **another calculation revision**,
+a job from a different release is still waiting. Even changing line endings in `calculation.py`
+can do this. [Restore the reviewed worker](report_jobs/README.md#recover-work-left-by-an-upgrade)
+and use the same `REPORT_DB`. Check the receipt there before and after
+pickup. Keep the queue intact and leave the original approval in place.
+
 Review the new calculation before changing `REVIEWED` in `demo.py` for
 new requests. Once you change that pin, check old receipts from the
 original release too.
@@ -266,7 +270,8 @@ Review the diff and rerun the restart test. Copier does not migrate SQLite.
 ## Source
 
 This starter includes the app, demo, tests, worker and [coding agent guide](AGENTS.md).
-The worker files and [MIT license](LICENSE) come from the Primitive Systems
-[FastAPI example](https://github.com/primitivesystemsdev/examples/tree/78f37bb746fa1b322c924fa1c5f9df520a7dbfd5/python/first_worker/app_jobs)
-in [release 0.0.3](https://github.com/primitivesystemsdev/examples/releases/tag/python-worker-78f37bb7).
-[Original file digests](worker.sha256) let you check the starting copy.
+The [worker files](https://github.com/primitivesystemsdev/examples/tree/d06fff98a6e5d243872e8e26aac77d750b4620d1/python/first_worker/app_jobs)
+and [MIT license](LICENSE) come from the Primitive Systems examples.
+Check your starting copy with [the file digests](worker.sha256).
+The [0.0.3 wheel](https://github.com/primitivesystemsdev/examples/releases/tag/python-worker-78f37bb7)
+predates the warning about jobs waiting under another revision.

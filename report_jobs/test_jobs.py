@@ -38,10 +38,12 @@ class ReportsTest(unittest.IsolatedAsyncioTestCase):
             for name in ("__init__.py", "__main__.py", "jobs.py"):
                 shutil.copyfile(Path(__file__).with_name(name), package / name)
             (package / "calculation.py").write_text('raise AssertionError("wrong version")')
-            subprocess.run(
+            blocked = subprocess.run(
                 [sys.executable, "-EBS", "-m", "changed", "work", str(path)],
-                cwd=tmp, check=True, timeout=15,
+                cwd=tmp, capture_output=True, text=True, timeout=15,
             )
+            self.assertEqual(blocked.returncode, 1)
+            self.assertIn("another calculation revision", blocked.stderr)
             with patch.object(jobs, "connect", wraps=jobs.connect) as connect:
                 self.assertEqual(jobs.read(1, "old"), pending)
                 connect.assert_called_once_with("ro")
@@ -63,6 +65,100 @@ class ReportsTest(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(jobs.work_one())
                 self.assertEqual(connect.call_args_list[:2], [call("ro"), call("rw")])
             self.assertEqual(jobs.read(1, "old")["result"], {"minimumInvoices": None})
+
+    def test_line_ending_upgrade_reports_stranded_work(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "private.sqlite"
+            source = Path(__file__).with_name("calculation.py").read_bytes()
+            upgraded = source.replace(b"\n", b"\r\n")
+            for release, code in (("original", source), ("upgraded", upgraded)):
+                package = Path(tmp) / release
+                package.mkdir()
+                for name in ("__init__.py", "__main__.py", "jobs.py"):
+                    shutil.copyfile(Path(__file__).with_name(name), package / name)
+                (package / "calculation.py").write_bytes(code)
+
+            def work(release):
+                done = subprocess.run(
+                    [sys.executable, "-EBS", "-m", release, "work", str(path)],
+                    cwd=tmp, capture_output=True, text=True, timeout=15,
+                )
+                return done.returncode, done.stdout, done.stderr
+
+            empty = (0, "No pending jobs for this calculation revision.\n", "")
+            saved = (0, "Saved a result.\n", "")
+            jobs = Jobs(path)
+            jobs.init()
+            self.assertEqual(work("upgraded"), empty)
+
+            batch = {"invoices": [50, 75], "payment": 125}
+            jobs.submit(1, "secret-march", batch)
+            jobs.submit(2, "secret-april", batch)
+            before = path.read_bytes()
+            blocked = work("upgraded")
+            code, stdout, stderr = blocked
+            self.assertEqual((code, stdout), (1, ""))
+            self.assertIn("another calculation revision", stderr)
+            new_revision = hashlib.sha256(upgraded).hexdigest()
+            for private in (tmp, path.name, "secret-", "invoices", "int:",
+                            jobs.revision, new_revision, "Traceback"):
+                self.assertNotIn(private, stderr)
+            self.assertNotRegex(stderr, r"\d")
+            self.assertEqual(path.read_bytes(), before)
+
+            # Current work still runs first. The older work is then reported again.
+            with patch.object(jobs, "revision", new_revision):
+                jobs.submit(3, "current", batch)
+            self.assertEqual(work("upgraded"), saved)
+            self.assertEqual(work("upgraded"), blocked)
+
+            self.assertEqual(work("original"), saved)
+            self.assertEqual(work("original"), saved)
+            for release in ("original", "upgraded"):
+                self.assertEqual(work(release), empty)
+            for owner, key in ((1, "secret-march"), (2, "secret-april"), (3, "current")):
+                self.assertEqual(jobs.read(owner, key)["result"], {"minimumInvoices": 2})
+
+    def test_other_pending_check_is_read_only_during_a_write(self):
+        with TemporaryDirectory() as tmp:
+            jobs = Jobs(Path(tmp) / "jobs.sqlite")
+            jobs.init()
+            jobs.submit(1, "march", {"invoices": [125], "payment": 125})
+            # A current job that arrives after pickup is not stranded.
+            self.assertFalse(jobs.has_other_pending())
+            with patch.object(jobs, "revision", "different"), jobs.connect() as writer:
+                writer.execute("BEGIN IMMEDIATE")
+                writer.execute("UPDATE app_jobs SET result='{}'")
+                with patch.object(jobs, "connect", wraps=jobs.connect) as connect:
+                    self.assertTrue(jobs.has_other_pending())
+                    connect.assert_called_once_with("ro")
+                writer.commit()
+                self.assertFalse(jobs.has_other_pending())
+
+    def test_pickup_by_owner_and_request_preserves_fifo(self):
+        with TemporaryDirectory() as tmp:
+            jobs = Jobs(Path(tmp) / "jobs.sqlite")
+            jobs.init()
+            batch = {"invoices": [50, 75], "payment": 125}
+            other = UUID(int=1)
+            first = jobs.submit(other, "march", batch)
+            second = jobs.submit(1, "april", batch)
+            jobs.submit(1, "march", batch)
+
+            with self.assertRaises(ValueError):
+                jobs.work_request(True, "march")
+            self.assertFalse(jobs.work_request(1, "missing"))
+            with patch.object(jobs, "revision", "different"):
+                self.assertFalse(jobs.work_request(1, "march"))
+            self.assertTrue(jobs.work_request(1, "march"))
+            self.assertEqual(jobs.read(1, "march")["result"], {"minimumInvoices": 2})
+            self.assertFalse(jobs.work_request(1, "march"))
+            self.assertEqual(jobs.read(other, "march"), first)
+            self.assertEqual(jobs.read(1, "april"), second)
+
+            self.assertTrue(jobs.work_one())
+            self.assertEqual(jobs.read(other, "march")["state"], "succeeded")
+            self.assertEqual(jobs.read(1, "april"), second)
 
     async def test_handoff(self):
         with TemporaryDirectory() as tmp:
