@@ -159,6 +159,9 @@ grant. Your app's request flag alone cannot confirm acceptance.
 uv run --locked --group demo python -B test_payment_commit.py
 ```
 
+For a NiceGUI app, [reopen an approved invoice match](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/nicegui_match)
+after the UI server stops. This optional example lives in the full checkout.
+
 ## Start with Copier
 
 Use [Copier](https://copier.readthedocs.io/en/stable/generating/) if you
