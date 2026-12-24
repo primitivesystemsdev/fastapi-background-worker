@@ -1,0 +1,65 @@
+"""Exercise one request in process. No network listener or real sign-in."""
+
+import argparse
+import asyncio
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from httpx import ASGITransport, AsyncClient
+
+from app import create_app
+from report_jobs.jobs import encode
+
+# Review calculation.py before changing this pin. Never approve a digest on load.
+REVIEWED = "c30f883cd0d825adebbfa73f635be3e89ac3d5fa3bfb42c727e70d6f8bd30407"
+BATCHES = {
+    "march": {"invoices": [50, 75], "payment": 125},
+    "april": {"invoices": [50, 75, 125], "payment": 125},
+}
+
+
+async def request(action, key):
+    database = Path(os.environ.get("REPORT_DB", ""))
+    if not database.is_absolute() or not database.is_file():
+        raise SystemExit("Set REPORT_DB to the absolute path of your initialized queue.")
+    batch = BATCHES[key]
+
+    def demo_owner():
+        return 1
+
+    def approved(owner, request_id, revision, payload):
+        return (
+            action == "approve"
+            and (owner, request_id, revision, payload) == (1, key, REVIEWED, batch)
+        )
+
+    app = create_app(database, demo_owner, approved)
+    path = f"/reports/{key}"
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo.invalid") as api:
+        if action == "approve":
+            response = await api.post(path, json=batch)
+            if response.status_code not in (200, 202):
+                raise SystemExit(f"POST {response.status_code}. Stop and check the approval and ID.")
+            print(f"POST {path} {response.status_code} (reply body discarded)")
+            return
+
+        response = await api.get(path)
+        if response.status_code != 200:
+            raise SystemExit(f"GET {response.status_code}. Check REPORT_DB and ID before retrying.")
+        receipt = response.json()
+        expected = hashlib.sha256(encode(batch).encode()).hexdigest()
+        if (receipt["id"], receipt["revision"], receipt["inputSha256"]) != (key, REVIEWED, expected):
+            raise SystemExit("Receipt mismatch. Stop and check the original request and release.")
+        print(f"GET {path} {receipt['state']}")
+        if receipt["state"] == "succeeded":
+            print(json.dumps(receipt["result"], sort_keys=True))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=["approve", "receipt"])
+    parser.add_argument("key", choices=BATCHES)
+    args = parser.parse_args()
+    asyncio.run(request(args.action, args.key))
