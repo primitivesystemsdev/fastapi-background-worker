@@ -15,11 +15,16 @@
   authentication. Check operator approval server-side for the exact owner,
   request ID, input and revision. Never auto-approve a new revision or replace
   the reviewed digest just to make the tests pass.
-- Outside disposable tests, stay within the operator’s approval. One worker
-  invocation takes the oldest matching job. On a lost reply use
+- Outside disposable tests, stay within the operator’s approval. The
+  `report_jobs work` command takes the oldest matching job. For an
+  [already running worker](README.md#start-the-worker-before-the-request),
+  check the receipt before considering a second process. Only start
+  `run_worker.py` if the operator wants pickup across all owners in this queue.
+  Choose an explicit job limit or get permission to keep it running. On a lost reply use
   a GET for the original key and verify both hashes. Preserve the queue,
   journal and matching calculation release. Never initialize over existing
   state, commit private data or expose the demo as a public endpoint.
+- For changes to the foreground worker, run `python -EBS -m unittest -v test_run_worker` with Python 3.11+.
 - Before handing off, run
   `uv run --locked --group demo python -B -m unittest -v test_restart test_handoff report_jobs.test_jobs`.
   In a [standalone PyCharm project](README.md#try-a-restart), an approved
