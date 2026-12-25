@@ -1,0 +1,94 @@
+# Download a PDF after the client leaves
+
+A user requests an invoice report and closes the tab. An operator finishes
+it while the web app is stopped. On the next signed-in visit, the user
+downloads the saved PDF.
+
+Try it from the repository root with Python 3.11+ and uv.
+
+```sh
+uv run --locked --group demo --with reportlab==5.2.0 --with pypdf==7.4.2 python -B -m pdf_export.test_restart
+```
+
+The test matches a synthetic March payment of 125 cents to two invoices,
+using separate processes. It removes its files when it ends. Setup can
+download packages. ReportLab and pypdf are optional and outside `uv.lock`.
+Only the tests need pypdf.
+
+## Add the route
+
+Keep your existing POST handler. Reuse [`reports`](../README.md#already-have-the-invoices-on-your-server)
+and the [`payment` dependency](../README.md#stream-a-saved-report-with-fastapi)
+from the parent README, then add this route. Include
+[`report_pdf.py`](../report_pdf.py) next to `handoff.py`. The download
+process doesn't need ReportLab.
+
+```python
+from fastapi import Depends
+from report_pdf import report_pdf
+
+
+@app.get("/payments/{key}/report.pdf")
+def download_report(record=Depends(payment)):
+    return report_pdf(reports, *record)
+```
+
+`payment` checks access and loads the approved snapshot with its original
+revision. The GET only reads. It returns 202 with `pending` before the
+calculation finishes, 202 with `awaiting_pdf` before the PDF is saved, and
+200 with the file after that.
+
+## Finish one report
+
+Run this in an operator script from the repository root, with ReportLab
+installed. Load `owner`, `key` and `row` from your trusted payment record.
+Check operator approval for that exact snapshot before starting.
+Keep the owner's original `int` or `UUID` type, and use the app's absolute
+`database` path.
+
+```python
+from handoff import ReportHandoff
+from report_pdf import build_report_pdf
+
+reports = ReportHandoff(database, lambda *_: False)
+record = (owner, key, row.revision, row.batch)
+
+reports.receipt(*record)
+reports.jobs.work_request(owner, key)
+digest = build_report_pdf(reports, *record)
+```
+
+`work_request` runs the calculation for this owner and key, then saves its
+JSON result. It creates no PDF. `build_report_pdf` checks the receipt,
+renders the saved result and stores the file. It returns the PDF's SHA-256,
+or `None` if the calculation is still pending.
+
+## Resume safely
+
+Make sure no other worker is active, then rerun the script with the same
+database, key and snapshot. A finished calculation is left alone. If a PDF
+is already saved, the build returns its existing hash.
+
+If rendering stops, retry the build after fixing the cause. If the build
+returns `None`, compare `row.revision` with
+`reports.jobs.revision`. When they differ, [restore the original worker](../report_jobs/README.md#recover-work-left-by-an-upgrade).
+Never swap in the current revision or approve the request again.
+
+Stop on a 404 or 409 and check the original record. On 503, check the
+database path and disk. For a 500, check the stored data. Keep
+the database for inspection, since the helper won't rebuild a damaged PDF.
+
+## Limits
+
+- The app and operator script share one SQLite file on one host's local disk.
+- Someone has to run the PDF step. The existing worker commands won't do it.
+- PDFs are stored in SQLite, so keep them small. The template is fixed.
+- The database holds invoice data and readable PDFs. Keep it and its backups
+  private, outside the repository and any served folder.
+- The PDF prints the request ID. Keep personal details out of that ID.
+
+For the other tests, including two owners using the same key, run
+
+```sh
+uv run --locked --group demo --with reportlab==5.2.0 --with pypdf==7.4.2 python -B -m unittest -v pdf_export.test_report_pdf
+```
