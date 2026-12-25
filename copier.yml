@@ -23,7 +23,9 @@ _exclude:
   - '!/test_handoff.py'
   - '!/test_payment_commit.py'
   - '!/test_report_status.py'
+  - '!/run_worker.py'
   - '!/test_restart.py'
+  - '!/test_run_worker.py'
   - '!/uv.lock'
   - '!/worker.sha256'
 

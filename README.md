@@ -21,6 +21,8 @@ includes a restart test with two users and a temporary queue.
 Using a server-rendered form? [Read an approved invoice match after closing
 the tab](#did-the-match-start-before-i-closed-the-tab).
 
+Want the worker to wait for the next request? [Start it before the API submits anything](#start-the-worker-before-the-request).
+
 ## Try a restart
 
 Choose **Use this template** on GitHub, download the files or [start with
@@ -86,7 +88,7 @@ input digest without another POST.
 uv run --locked --group demo python -B demo.py receipt march
 ```
 
-If `pending`, run the worker once, then read again. Expect
+If `pending` and no worker is active, run the worker once, then read again. Expect
 `GET /reports/march succeeded` and `{"minimumInvoices": 2}`. If already
 complete, keep the result. Stop if the receipt is missing or mismatched.
 
@@ -110,6 +112,78 @@ then use `receipt april` around the worker step. The extra 125-cent invoice
 brings the answer down to one. Use a new key for each new batch.
 If a lookup fails, check the path and restore the original queue. Never
 initialize a replacement just to check an earlier request.
+
+## Start the worker before the request
+
+If you want FastAPI to return immediately and a separate process to pick up
+approved work as it arrives, start [the foreground worker](run_worker.py).
+It checks the existing SQLite file about once a second while idle. It uses
+only Python and the standard library.
+
+**Choose who can use this queue first.** This process can take current and
+future approved requests from **every owner** in that file. It does not grant
+approval. Run one worker per queue on the same machine as the app. Keep the
+file in a private directory on persistent disk. On Unix, use owner-only
+permissions. Keep the path and release stable while the worker is running.
+
+### Try a single pickup
+
+For a new demo, follow [queue setup](#keep-your-own-queue) through
+`Created the queue.` Stop before `approve`. Use an empty demo queue.
+For a previous request, [check its receipt](#check-the-original-receipt)
+instead of repeating these steps.
+
+In terminal A, from this project's root with the original `REPORT_DB` set,
+run
+
+```sh
+uv run --locked --group demo python -EBS run_worker.py "$REPORT_DB" --max-jobs 1
+```
+
+Wait for `Ready for approved jobs.` The worker waits for one job, even if
+none has arrived yet. There's no time limit on that wait.
+
+In terminal B, open the same project and paste the saved `export REPORT_DB=…`
+line. Review [the synthetic payment](demo.py) and [the calculation](report_jobs/calculation.py).
+If you approve this batch, send it once.
+
+```sh
+uv run --locked --group demo python -B demo.py approve march
+```
+
+The request process can exit right away. After terminal A exits successfully,
+check the saved result from terminal B.
+
+```sh
+uv run --locked --group demo python -B demo.py receipt march
+```
+
+Expect `GET /reports/march succeeded` and `{"minimumInvoices": 2}`.
+A lost POST reply is fine. The GET uses the same owner, key, revision and
+input digest. If the answer is still pending, check the worker terminal
+before doing anything else.
+
+### Keep taking approved jobs
+
+If the operator wants to process all approved work in this queue, use this
+command in place of the bounded one.
+
+```sh
+uv run --locked --group demo python -EBS run_worker.py "$REPORT_DB" --until-stopped
+```
+
+Press Ctrl+C or send SIGTERM to the Python process to stop after the current
+calculation. Wait for it to exit before starting another. There's no lock to
+prevent a second worker from doing the same calculation. Keep it pure and
+safe to repeat after a crash.
+
+The worker stops on an error. If only jobs from another calculation revision
+remain, it exits with a warning and a nonzero status. Keep the original
+database and journal, [check the receipt](#check-the-original-receipt)
+and [restore the matching code](report_jobs/README.md#recover-work-left-by-an-upgrade).
+Never initialize a fresh queue to recover work. The file check detects common
+path mistakes. It assumes the directory is trusted and cannot protect against
+a concurrent file swap.
 
 ## Bring your own app
 
