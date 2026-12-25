@@ -7,3 +7,5 @@ __pycache__/
 *.db-*
 .env
 .env.*
+/march-sample.pdf
+/.march-sample.pdf-*

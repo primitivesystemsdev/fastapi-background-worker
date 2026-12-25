@@ -4,7 +4,26 @@ A user requests an invoice report and closes the tab. An operator finishes
 it while the web app is stopped. On the next signed-in visit, the user
 downloads the saved PDF.
 
-Try it from the repository root with Python 3.11+ and uv.
+## Keep the PDF you downloaded
+
+In a private checkout on macOS or Linux, run this from the repository
+root. Use Python 3.11+ and uv. Setup can download packages.
+
+```sh
+uv run --locked --group demo --with reportlab==5.2.0 --with pypdf==7.4.2 python -B -m pdf_export.try_report
+```
+
+Open `march-sample.pdf`. For the sample payment of 125 cents, the report
+should say it takes at least two invoices. The worker saved the PDF before
+the app restarted. The command verifies the next download against the first
+one, prints the SHA-256 and keeps the file the app served.
+
+This uses a temporary SQLite database and synthetic data. No server listens
+on a port. The command accepts no arguments. It needs a directory that
+supports hard links and stops if `march-sample.pdf` already exists. Move
+that file before starting a new trial. A new trial starts with an empty queue.
+
+### Run the check without keeping the file
 
 ```sh
 uv run --locked --group demo --with reportlab==5.2.0 --with pypdf==7.4.2 python -B -m pdf_export.test_restart
@@ -13,7 +32,7 @@ uv run --locked --group demo --with reportlab==5.2.0 --with pypdf==7.4.2 python 
 The test matches a synthetic March payment of 125 cents to two invoices,
 using separate processes. It removes its files when it ends. Setup can
 download packages. ReportLab and pypdf are optional and outside `uv.lock`.
-Only the tests need pypdf.
+Both trials use pypdf to read the text the app served.
 
 ## Add the route
 

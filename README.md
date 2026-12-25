@@ -428,7 +428,7 @@ uv run --locked --group demo python -B test_report_events.py
 
 The app can stop as soon as the payment is saved. Run the calculation,
 then render one PDF on the worker. On the next visit the signed-in user
-can download the same file. [Try a payment across process restarts](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/pdf_export)
+can download the same file. [Keep the sample PDF](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/pdf_export#keep-the-pdf-you-downloaded)
 or add the download route to your app. This optional example lives in the
 full checkout. The worker needs ReportLab for the render step.
 
