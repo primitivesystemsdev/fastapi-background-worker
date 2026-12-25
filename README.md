@@ -23,6 +23,8 @@ the tab](#did-the-match-start-before-i-closed-the-tab).
 
 Want the worker to wait for the next request? [Start it before the API submits anything](#start-the-worker-before-the-request).
 
+For a live update, [stream the saved report’s status](#stream-a-saved-report-with-fastapi).
+
 ## Try a restart
 
 Choose **Use this template** on GitHub, download the files or [start with
@@ -344,6 +346,81 @@ can download dependencies.
 
 ```sh
 uv run --locked --group demo python -B test_report_status.py
+```
+
+### Stream a saved report with FastAPI
+
+If you just want to know whether a job finished, [check the receipt](#did-the-match-start-before-i-closed-the-tab).
+For a page that’s already open, use [server-sent events](report_events.py)
+to tell the page when to read the result. The worker can finish even if
+the tab or the stream closes.
+
+Here’s the GET route for the app above. Use your existing sign-in and
+payment lookup. Load the original immutable snapshot, including the
+reviewed revision, and release any database session before returning it.
+Only return a payment that belongs to this user.
+
+```python
+from fastapi import Depends
+from fastapi.responses import StreamingResponse
+from report_jobs.routes import Key
+from report_events import report_events
+
+
+def payment(key: Key, owner=Depends(current_owner)):
+    row = payments.for_owner(owner, key)
+    return owner, key, row.revision, row.batch
+
+
+@app.get("/payments/{key}/events", response_class=StreamingResponse)
+async def events(record=Depends(payment)):
+    return await report_events(reports, *record)
+```
+
+The first read happens before the HTTP response starts. A missing receipt,
+changed snapshot or unavailable queue returns 404, 409 or 503. During a
+stream, a failed read sends `unavailable` and ends the connection.
+The stream sends only a state. It never submits or runs a job.
+
+On a same-origin page with cookie authentication, run this once when the
+user chooses to watch. Replace `march` with the original payment key and
+keep a link to its receipt on the page. The demo CLI has no listening
+server. This snippet is for the route in your own app.
+
+```js
+const stream = new EventSource("/payments/march/events");
+stream.addEventListener("report", ({ data }) => {
+  if (data === "pending") return;
+  stream.close();
+  if (data === "succeeded") {
+    console.log("Read the original receipt to check the result.");
+  } else {
+    console.log("Watch ended. Check the original receipt.");
+  }
+});
+stream.onerror = () => {
+  stream.close();
+  console.log("Connection lost. Check the original receipt.");
+};
+window.addEventListener("pagehide", () => stream.close(), { once: true });
+```
+
+Close the stream on errors and terminal events to stop the browser from
+reconnecting. `expired` means the page stopped waiting. The job can still
+finish. After a restart, open the same GET again. A completed job sends
+`succeeded` immediately. Verify the receipt before displaying the result.
+
+The asyncio handler checks access at connection time. It makes at most six
+receipt reads, waiting two seconds between them for about ten seconds in
+total. Slow reads can extend that time. If access must be checked again
+for every update, use the individual GETs above. Check that your reverse
+proxy passes each event through as it arrives.
+
+[Try the stream](test_report_events.py) in a temporary queue with a simulated
+clock. This exercises the ASGI app without a browser or a listening server.
+
+```sh
+uv run --locked --group demo python -B test_report_events.py
 ```
 
 ### Reopen the match in NiceGUI

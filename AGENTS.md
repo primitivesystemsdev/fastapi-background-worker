@@ -11,6 +11,10 @@
 - When the host already owns the approved batch, use `handoff.ReportHandoff`
   inside its synchronous handlers. Load the original snapshot by owner and
   key. Keep amounts and the reviewed revision on the server.
+- To [watch a report](README.md#stream-a-saved-report-with-fastapi) without
+  saving it again, use the original payment snapshot and close the stream on
+  terminal events or errors. Read the receipt before using a result. The
+  stream checks access when it opens. Use separate GETs for fresh access checks.
 - Keep the demo identity inside `demo.py`. In a real app derive the owner from
   authentication. Check operator approval server-side for the exact owner,
   request ID, input and revision. Never auto-approve a new revision or replace
