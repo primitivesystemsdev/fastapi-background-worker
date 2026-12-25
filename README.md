@@ -8,7 +8,11 @@ one SQLite file on the same machine.
 Keep quick calculations in the request. For a short callback that can be
 lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.com/tutorial/background-tasks/).
 Choose this worker when you need to pick up a saved job after the app exits.
-You can [keep a short callback and move only the report](#already-have-the-invoices-on-your-server).
+[Compare both paths in a simulated stock forecast](https://primitivesystemsdev.github.io/examples/fastapi/).
+
+Already have a FastAPI app? [Keep your routes and move only the report](#already-have-the-invoices-on-your-server).
+The [FastAPI guide for coding agents](https://primitivesystemsdev.github.io/examples/skills/#first-fastapi-worker)
+helps you check your current setup before choosing a worker.
 
 Already using the [Full Stack FastAPI Template](https://github.com/primitivesystemsdev/examples/blob/main/python/first_worker/full-stack-fastapi.md)?
 Keep its sign-in and add the report router to the backend. The guide
@@ -32,6 +36,7 @@ Look for `pending`, then `succeeded` and `{"minimumInvoices": 2}`. The test
 discards the POST response body and exits that process. It checks the receipt
 by GET, runs a separate worker, checks the result and confirms a second worker
 has nothing to do. The temporary queue is removed when the test ends.
+For a match you can reopen later, [keep your own queue](#keep-your-own-queue).
 
 **Using PyCharm 2026.3?** Open the starter as a new project outside other
 workspaces. In its terminal run `uv sync --locked --group demo`, then select
@@ -43,27 +48,46 @@ databases. If a plain `uv sync` removes `httpx`, repeat the sync with
 
 ## Keep your own queue
 
-From Bash or Zsh, review [the calculation](report_jobs/calculation.py) and the
-two [synthetic batches](demo.py). To approve just `march` (50 and 75 cents),
-initialize a new private queue once and save the path it prints.
+**Already approved `march` or lost the reply?** [Check the original receipt](#check-the-original-receipt).
+Skip setup and approval.
+
+For a new demo, run this once at the project root in Bash or Zsh.
+It creates an empty private queue without approving a request.
 
 ```sh
-state=$(mktemp -d "$HOME/invoice-demo.XXXXXX") &&
-  export REPORT_DB="$state/jobs.sqlite" &&
-  printf '%s\n' "$REPORT_DB" &&
-  uv run --locked --group demo python -EBS -m report_jobs init "$REPORT_DB" &&
-  uv run --locked --group demo python -B demo.py approve march
+if [[ -n ${REPORT_DB:-} ]]; then
+  echo 'REPORT_DB is already set. Check the original receipt.'
+else
+  state=$(mktemp -d "$HOME/invoice-demo.XXXXXX") &&
+    export REPORT_DB="$state/jobs.sqlite" &&
+    uv run --locked --group demo python -EBS -m report_jobs init "$REPORT_DB" &&
+    printf 'export REPORT_DB=%q\n' "$REPORT_DB"
+fi
 ```
 
-The app has now stopped. Even if you missed the reply, **check the original
-receipt**. In a fresh shell, export `REPORT_DB` with the saved absolute
-path first. This checks the ID, calculation revision and input digest.
+Continue only after `Created the queue.` Save the printed `export` line.
+Run it first in each new shell, including separate coding agent commands.
+
+Review [the calculation](report_jobs/calculation.py) and [the synthetic batches](demo.py).
+Only if you approve matching a 125-cent payment against 50 and 75 cents,
+run this once.
+
+```sh
+uv run --locked --group demo python -B demo.py approve march
+```
+
+### Check the original receipt
+
+From the same project root, restore the original `REPORT_DB` with your
+saved `export` line. This GET checks the ID, calculation revision and
+input digest without another POST.
 
 ```sh
 uv run --locked --group demo python -B demo.py receipt march
 ```
 
-If the receipt is pending, run the worker once, then read again. If already
+If `pending`, run the worker once, then read again. Expect
+`GET /reports/march succeeded` and `{"minimumInvoices": 2}`. If already
 complete, keep the result. Stop if the receipt is missing or mismatched.
 
 ```sh
@@ -278,7 +302,7 @@ Check the commit in `.copier-answers.yml` before running anything. In
 
 Lost the unmodified demo after approving `march`? Repeat the copy in a
 different parent folder with `WORKER_SHA` set to the original answers file’s
-`_commit`. Restore the original `REPORT_DB` path and [check the receipt](#keep-your-own-queue)
+`_commit`. Restore the original `REPORT_DB` path and [check the receipt](#check-the-original-receipt)
 before running a worker. Skip initialization and approval. If you edited
 the calculation, you need your own matching revision.
 
