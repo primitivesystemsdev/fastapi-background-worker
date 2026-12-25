@@ -24,6 +24,7 @@ the tab](#did-the-match-start-before-i-closed-the-tab).
 Want the worker to wait for the next request? [Start it before the API submits anything](#start-the-worker-before-the-request).
 
 For a live update, [stream the saved report’s status](#stream-a-saved-report-with-fastapi).
+For a download after the tab closes, [save a PDF on the worker](#download-an-invoice-report-as-a-pdf).
 
 ## Try a restart
 
@@ -422,6 +423,14 @@ clock. This exercises the ASGI app without a browser or a listening server.
 ```sh
 uv run --locked --group demo python -B test_report_events.py
 ```
+
+### Download an invoice report as a PDF
+
+The app can stop as soon as the payment is saved. Run the calculation,
+then render one PDF on the worker. On the next visit the signed-in user
+can download the same file. [Try a payment across process restarts](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/pdf_export)
+or add the download route to your app. This optional example lives in the
+full checkout. The worker needs ReportLab for the render step.
 
 ### Reopen the match in NiceGUI
 
