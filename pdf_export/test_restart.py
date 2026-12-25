@@ -59,9 +59,14 @@ def step():
 
 class RestartTest(unittest.TestCase):
     def test_download_after_restart(self):
+        pdf = self.restarted_pdf(self.enterContext(TemporaryDirectory()))
+        digest = hashlib.sha256(pdf).hexdigest()
+        print(f"Same PDF after restart, 125 cents, 2 invoices, SHA-256 {digest}", flush=True)
+
+    def restarted_pdf(self, folder):
+        """Run every check in this empty folder. Return the PDF the app served."""
         from pypdf import PdfReader
 
-        folder = self.enterContext(TemporaryDirectory())
         database = Path(folder).resolve() / "march payment.sqlite"
         Jobs(database).init()
 
@@ -95,7 +100,7 @@ class RestartTest(unittest.TestCase):
         self.assertEqual(restart("calculate").strip(), b"False")
         self.assertEqual(restart("render").decode().strip(), digest)
         self.assertEqual(restart("download"), pdf)
-        print(f"Same PDF after restart, 125 cents, 2 invoices, SHA-256 {digest}", flush=True)
+        return pdf
 
 
 if __name__ == "__main__":
