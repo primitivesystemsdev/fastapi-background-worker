@@ -16,8 +16,11 @@ FastAPI sends a stock count, seed and trial count to a TypeScript job.
 The invoice demo below stays local.
 
 Already have a FastAPI app? [Keep your routes and move only the report](#already-have-the-invoices-on-your-server).
-The [FastAPI guide for coding agents](https://primitivesystemsdev.github.io/examples/skills/#first-fastapi-worker)
-helps you check your current setup before choosing a worker.
+
+The starter includes [instructions for coding agents](AGENTS.md). The
+[FastAPI guide](https://primitivesystemsdev.github.io/examples/skills/#first-fastapi-worker)
+is optional. GitHub CLI 2.94.0 installs project skills at the Git root,
+which may be above your app. Outside Git it uses the current directory.
 
 Already using the [Full Stack FastAPI Template](https://github.com/primitivesystemsdev/examples/blob/main/python/first_worker/full-stack-fastapi.md)?
 Keep its sign-in and add the report router to the backend. The guide
@@ -137,6 +140,9 @@ approval. Run one worker per queue on the same machine as the app. Keep the
 file in a private directory on persistent disk. On Unix, use owner-only
 permissions. Keep the path and release stable while the worker is running.
 
+If permission covers one specific request,
+[select that report](#finish-one-approved-report) instead.
+
 ### Try a single pickup
 
 For a new demo, follow [queue setup](#keep-your-own-queue) through
@@ -207,7 +213,7 @@ a concurrent file swap.
   and grants approval only during the explicit local POST. Keep that policy
   out of a real server. HTTPX belongs to the `demo` dependency group.
 - Change the [input model](report_jobs/routes.py) and pure calculation
-  together. A worker handles the oldest pending job for its revision.
+  together. By default the worker picks the oldest pending job for its revision.
   Keep one worker, one private persistent disk and the original code for
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
@@ -304,6 +310,56 @@ grant. Your app's request flag alone cannot confirm acceptance.
 ```sh
 uv run --locked --group demo python -B test_payment_commit.py
 ```
+
+### Finish one approved report
+
+A limit of one job still lets the worker take another owner's request.
+To try [one exact pickup](finish_report.py), run this test in the starter.
+Two owners have the same ID and batch. The API exits without keeping the
+202 body. Only the selected report finishes.
+
+```sh
+uv run --locked --group demo python -B test_finish_report.py
+```
+
+For a real request, have your app supply the **original approved snapshot**
+from its private store. Use these four JSON fields from the handler above.
+
+```python
+snapshot = {
+    "owner": owner if type(owner) is int else str(owner),
+    "id": key,
+    "revision": row.revision,
+    "batch": row.batch,
+}
+```
+
+Keep the authenticated owner's ID as an integer or a lowercase dashed UUID
+string. Preserve invoice order. Use a trusted source.
+The command compares the record with the saved request. Your app remains
+responsible for authentication and approval.
+Never fill in missing fields from a caller, a queue search or today's code.
+
+From the starter root, set `APPROVAL` to the path of that private JSON
+record outside the project, or pipe the JSON on stdin. With the original
+absolute `REPORT_DB`, check the receipt without picking up work.
+
+```sh
+python3 -EBS finish_report.py "$REPORT_DB" < "$APPROVAL"
+```
+
+If you're recovering a lost reply, stop after the check. For `pending`,
+only if the operator authorizes this exact calculation and no other worker
+is running, use the matching release and the same snapshot.
+
+```sh
+python3 -EBS finish_report.py "$REPORT_DB" --work < "$APPROVAL"
+```
+
+A completed report prints `succeeded` without running again. Read the
+result through the original authenticated GET. On any error, stop and
+check the original receipt. Never switch to a queue-wide worker to retry
+one specific ID.
 
 ### Did the match start before I closed the tab?
 

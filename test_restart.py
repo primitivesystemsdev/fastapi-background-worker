@@ -39,6 +39,11 @@ class RestartTest(unittest.TestCase):
                          ["POST /reports/march 202 (reply body discarded)"])
         self.assertEqual(invoke("-B", "demo.py", "receipt", "march"), ["GET /reports/march pending"])
 
+        # A missing receipt is not permission to approve another request.
+        before = Path(database).read_bytes()
+        invoke("-B", "demo.py", "receipt", "april", error="GET /reports/april 404. Stop")
+        self.assertEqual(Path(database).read_bytes(), before)
+
         # A later checkout can read the receipt but its worker will skip this job.
         edited = Path(directory) / "edited"
         (edited / "report_jobs").mkdir(parents=True)
