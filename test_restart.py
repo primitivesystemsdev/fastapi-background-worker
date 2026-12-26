@@ -59,6 +59,16 @@ class RestartTest(unittest.TestCase):
             self.assertEqual(invoke("-B", "demo.py", "receipt", "march", project=project), expected)
         self.assertEqual(worker("work"), ["No pending jobs for this calculation revision."])
 
+    def test_starter_help_without_site_packages(self):
+        result = subprocess.run(
+            [sys.executable, "-ISB", "demo.py", "--help"],
+            cwd=Path(__file__).resolve().parent,
+            capture_output=True, text=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for term in ("POST", "GET", "REPORT_DB", "march"):
+            self.assertIn(term, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

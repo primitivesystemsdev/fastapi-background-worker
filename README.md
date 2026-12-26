@@ -10,6 +10,11 @@ lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.
 Choose this worker when you need to pick up a saved job after the app exits.
 [Compare both paths in a simulated stock forecast](https://primitivesystemsdev.github.io/examples/fastapi/).
 
+If the whole machine might go offline, [try the separate stock forecast
+on Primitive](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project).
+FastAPI sends a stock count, seed and trial count to a TypeScript job.
+The invoice demo below stays local.
+
 Already have a FastAPI app? [Keep your routes and move only the report](#already-have-the-invoices-on-your-server).
 The [FastAPI guide for coding agents](https://primitivesystemsdev.github.io/examples/skills/#first-fastapi-worker)
 helps you check your current setup before choosing a worker.
@@ -30,7 +35,10 @@ For a download after the tab closes, [save a PDF on the worker](#download-an-inv
 
 Choose **Use this template** on GitHub, download the files or [start with
 Copier](#start-with-copier). Open a terminal at the project root.
-With Python 3.11+ and uv, run this synthetic test. The first run may download
+With Python 3.11+, run `python3 -B demo.py --help` to see which command
+submits a job and which checks a receipt. Help needs no packages or queue.
+
+To try a restart, run this synthetic test with uv. The first run may download
 dependencies. It needs no account, credentials, server or open port.
 
 ```sh
