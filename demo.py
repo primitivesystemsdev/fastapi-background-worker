@@ -7,11 +7,6 @@ import json
 import os
 from pathlib import Path
 
-from httpx import ASGITransport, AsyncClient
-
-from app import create_app
-from report_jobs.jobs import REVISION, encode
-
 # Review calculation.py before changing this pin. Never approve a digest on load.
 REVIEWED = "c30f883cd0d825adebbfa73f635be3e89ac3d5fa3bfb42c727e70d6f8bd30407"
 BATCHES = {
@@ -24,6 +19,19 @@ async def request(action, key):
     database = Path(os.environ.get("REPORT_DB", ""))
     if not database.is_absolute() or not database.is_file():
         raise SystemExit("Set REPORT_DB to the absolute path of your initialized queue.")
+
+    try:
+        from httpx import ASGITransport, AsyncClient
+
+        from app import create_app
+    except ModuleNotFoundError as exc:
+        if exc.name not in ("fastapi", "httpx"):
+            raise
+        raise SystemExit(
+            f"Missing {exc.name}. Use the uv run --locked --group demo commands in README.md."
+        ) from None
+    from report_jobs.jobs import REVISION, encode
+
     if action == "approve" and REVISION != REVIEWED:
         raise SystemExit(
             "calculation.py changed. Review the new calculation before updating REVIEWED in demo.py."
@@ -67,8 +75,14 @@ async def request(action, key):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["approve", "receipt"])
-    parser.add_argument("key", choices=BATCHES)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Lost the POST reply? Use receipt with the original REPORT_DB and key.",
+    )
+    parser.add_argument(
+        "action", choices=("approve", "receipt"),
+        help="approve submits a batch (POST). receipt only reads its status (GET).",
+    )
+    parser.add_argument("key", choices=BATCHES, help="Synthetic invoice batch from demo.py.")
     args = parser.parse_args()
     asyncio.run(request(args.action, args.key))
