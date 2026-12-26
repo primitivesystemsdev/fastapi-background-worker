@@ -532,15 +532,25 @@ the calculation, you need your own matching revision.
 
 For updates, commit your edits and the answers file in your own Git repo.
 Finish pending work with the original calculation and keep that checkout
-and its private queue. On a clean branch, set `WORKER_SHA` to a newer reviewed
-commit and run `copier update --skip-tasks --vcs-ref="${WORKER_SHA:?}"`.
-Review the diff and rerun the restart test. Copier does not migrate SQLite.
+and its private queue. On a clean branch, set `WORKER_SHA` to the full
+40-character SHA of a newer reviewed commit. Run
+`copier update --skip-tasks --vcs-ref="${WORKER_SHA:?}"` from the project root.
+Check that `_commit` in `.copier-answers.yml` matches that SHA. Review
+`git diff` and [rerun the restart test](#try-a-restart). Copier leaves
+your external SQLite queue in place.
 
 ## Source
 
 This starter includes the app, demo, tests, worker and [coding agent guide](AGENTS.md).
-The [worker files](https://github.com/primitivesystemsdev/examples/tree/d06fff98a6e5d243872e8e26aac77d750b4620d1/python/first_worker/app_jobs)
-and [MIT license](LICENSE) come from the Primitive Systems examples.
-Check your starting copy with [the file digests](worker.sha256).
+It adapts the [original SQLite worker](https://github.com/primitivesystemsdev/examples/tree/d06fff98a6e5d243872e8e26aac77d750b4620d1/python/first_worker/app_jobs)
+under the [MIT license](LICENSE). Check your starting copy against
+[this starter’s file digests](worker.sha256).
+
+In [this version](report_jobs/jobs.py), the POST reads the receipt from
+the same transaction that saves the request and returns it after commit.
+Earlier copies reopened the queue to build the reply. If that failed,
+the job could still be pending. [Check the original receipt](#check-the-original-receipt)
+before doing anything else.
+
 The [0.0.3 wheel](https://github.com/primitivesystemsdev/examples/releases/tag/python-worker-78f37bb7)
 predates the warning about jobs waiting under another revision.
