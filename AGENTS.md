@@ -1,7 +1,14 @@
 # Working on this FastAPI app
 
-- With permission to download any missing dependencies, run `uv run --locked --group demo python -B test_restart.py` from the repository
-  root. It uses its own temporary SQLite file and synthetic inputs. Expect
+- **Lost the POST reply?** Skip setup and the restart test. For `demo.py`,
+  restore the original `REPORT_DB` and [read the receipt](README.md#check-the-original-receipt)
+  in the original project with the same key. In an app using the router,
+  GET the original path as the same signed-in owner. Check `id`, `revision`
+  and `inputSha256` against the approval. Stop after the read, even if the
+  receipt is missing. Never approve again to recover a reply.
+- For a new trial, with permission to download missing dependencies, run
+  `uv run --locked --group demo python -B test_restart.py` from the folder
+  containing `demo.py`. It uses temporary SQLite and synthetic inputs. Expect
   `pending`, `succeeded`, two invoices, then no pending work. Setup may download
   packages. No account, listener or real data is needed.
 - Edit `app.py` for app wiring, `report_jobs/routes.py` for validated inputs
@@ -24,10 +31,10 @@
   [already running worker](README.md#start-the-worker-before-the-request),
   check the receipt before considering a second process. Only start
   `run_worker.py` if the operator wants pickup across all owners in this queue.
-  Choose an explicit job limit or get permission to keep it running. On a lost reply use
-  a GET for the original key and verify both hashes. Preserve the queue,
-  journal and matching calculation release. Never initialize over existing
-  state, commit private data or expose the demo as a public endpoint.
+  Choose an explicit job limit or get permission to keep it running.
+  Preserve the queue, journal and matching calculation release. Never
+  initialize over existing state, commit private data or expose the demo
+  as a public endpoint.
 - For changes to the foreground worker, run `python -EBS -m unittest -v test_run_worker` with Python 3.11+.
 - Before handing off, run
   `uv run --locked --group demo python -B -m unittest -v test_restart test_handoff report_jobs.test_jobs`.

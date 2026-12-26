@@ -59,7 +59,10 @@ async def request(action, key):
 
         response = await api.get(path)
         if response.status_code != 200:
-            raise SystemExit(f"GET {response.status_code}. Check REPORT_DB and ID before retrying.")
+            raise SystemExit(
+                f"GET {path} {response.status_code}. Stop and check the original REPORT_DB and ID. "
+                "Do not approve again."
+            )
         receipt = response.json()
         expected = hashlib.sha256(encode(batch).encode()).hexdigest()
         if (receipt["id"], receipt["revision"], receipt["inputSha256"]) != (key, REVIEWED, expected):
