@@ -59,11 +59,15 @@ def main():
     except (OSError, TypeError, ValueError, RecursionError):
         sys.exit("Expected one original JSON snapshot with owner, id, revision and batch.")
 
+    print(run(args.database, snapshot, work=args.work))
+
+
+def run(database, snapshot, *, work):
     owner, key, revision, _ = snapshot
     try:
-        with Queue(args.database) as queue:
+        with Queue(database) as queue:
             state = match(queue, *snapshot)
-            if state == "pending" and args.work:
+            if state == "pending" and work:
                 if queue.revision != revision:
                     raise QueueError("Pending under another revision. Restore the original worker.")
                 if not queue.work_request(owner, key):
@@ -75,7 +79,7 @@ def main():
     except (Exception, KeyboardInterrupt):
         # Errors from the app's calculation can contain private values.
         sys.exit("Could not confirm the report. Check the original queue and receipt before continuing.")
-    print(state)
+    return state
 
 
 if __name__ == "__main__":

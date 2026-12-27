@@ -22,6 +22,14 @@ async def request(action, key, *, save_receipt=None):
     if not database.is_absolute() or not database.is_file():
         raise SystemExit("Set REPORT_DB to the absolute path of your initialized queue.")
 
+    if action == "finish":
+        from finish_report import run
+        from report_jobs.jobs import encode
+
+        digest = hashlib.sha256(encode(BATCHES[key]).encode()).hexdigest()
+        print(run(database, (1, key, REVIEWED, digest), work=True))
+        return
+
     try:
         from httpx import ASGITransport, AsyncClient
 
@@ -96,8 +104,8 @@ if __name__ == "__main__":
         epilog="Lost the POST reply? Use receipt with the original REPORT_DB and key.",
     )
     parser.add_argument(
-        "action", choices=("approve", "receipt"),
-        help="approve submits a batch (POST). receipt only reads its status (GET).",
+        "action", choices=("approve", "receipt", "finish"),
+        help="approve submits (POST). receipt reads (GET). finish runs only that saved demo job.",
     )
     parser.add_argument("key", choices=BATCHES, help="Synthetic invoice batch from demo.py.")
     parser.add_argument(
