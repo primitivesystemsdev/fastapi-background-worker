@@ -5,6 +5,8 @@ batch and returns a receipt. You can stop the app, run the calculation in
 another process, then read the result from a fresh app. Both processes use
 one SQLite file on the same machine.
 
+**No shared disk?** [Try a new invoice match with PostgreSQL on separate hosts](#use-postgresql-on-separate-hosts).
+
 Keep quick calculations in the request. For a short callback that can be
 lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.com/tutorial/background-tasks/).
 Choose this worker when you need to pick up a saved job after the app exits.
@@ -500,6 +502,34 @@ full checkout. The worker needs ReportLab for the render step.
 
 For a NiceGUI app, [reopen an approved invoice match](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/nicegui_match)
 after the UI server stops. This optional example lives in the full checkout.
+
+## Use PostgreSQL on separate hosts
+
+For a **new** report, run FastAPI and a Python worker against the same
+PostgreSQL primary. Choose this for short, repeatable calculations. The
+worker holds a row lock while it works. Already submitted to SQLite?
+[Read the original receipt](#check-the-original-receipt) in that project.
+
+With [gh fastapi-worker v1.6.1](https://github.com/primitivesystemsdev/gh-fastapi-worker/tree/v1.6.1#install)
+and Python 3.11–3.14, save [fastapi-postgres-worker.zip](https://github.com/primitivesystemsdev/examples/releases/download/fastapi-postgres-worker-e0ca0c25/fastapi-postgres-worker.zip)
+unopened in a new, empty private directory. From there, in Bash or Zsh,
+verify and extract it.
+
+```sh
+report_dir=
+gh fastapi-worker init-postgres && report_dir="$PWD/fastapi-postgres-worker"
+```
+
+After success, review the extracted code. In the same shell run
+
+```sh
+(cd "${report_dir:?Finish setup in this shell first}" && python3 -EBS -m postgres_reports.preview)
+```
+
+Expect `{"minimumInvoices":2}`. Two of the five invoices are worth 6,000
+cents each and cover the 12,000-cent payment. The preview runs in memory.
+It opens no database and saves no job.
+To try a saved result, follow the [disposable database test](https://github.com/primitivesystemsdev/examples/blob/2b6bd650f1e11386be8521e772b63d2ce9c513e4/python/postgres_reports/DOWNLOAD.md#test-a-restart-on-a-disposable-database).
 
 ## Start with Copier
 

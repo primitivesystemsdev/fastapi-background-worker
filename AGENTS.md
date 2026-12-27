@@ -6,6 +6,9 @@
   GET the original path as the same signed-in owner. Check `id`, `revision`
   and `inputSha256` against the approval. Stop after the read, even if the
   receipt is missing. Never approve again to recover a reply.
+- For a new app on separate hosts sharing a PostgreSQL primary, use the
+  [separate invoice example](README.md#use-postgresql-on-separate-hosts).
+  Keep existing queues and receipts in their original project.
 - For a new trial, with permission to download missing dependencies, run
   `uv run --locked --group demo python -B test_restart.py` from the folder
   containing `demo.py`. It uses temporary SQLite and synthetic inputs. Expect
