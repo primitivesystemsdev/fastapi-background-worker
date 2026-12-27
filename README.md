@@ -12,10 +12,10 @@ lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.
 Choose this worker when you need to pick up a saved job after the app exits.
 [Compare both paths in a simulated stock forecast](https://primitivesystemsdev.github.io/examples/fastapi/).
 
-If the whole machine might go offline, [try the separate stock forecast
-on Primitive](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project).
-FastAPI sends a stock count, seed and trial count to a TypeScript job.
-The invoice demo below stays local.
+Need the job to finish while this machine is offline? [Compare the saved
+March result with TypeScript](#compare-the-completed-march-match) before considering a hosted run.
+The Python invoice worker stays local. The [separate Primitive stock forecast](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project)
+sends a stock count, seed and trial count to a different TypeScript job.
 
 Already have a FastAPI app? [Keep your routes and move only the report](#already-have-the-invoices-on-your-server).
 
@@ -128,6 +128,31 @@ then use `receipt april` around the worker step. The extra 125-cent invoice
 brings the answer down to one. Use a new key for each new batch.
 If a lookup fails, check the path and restore the original queue. Never
 initialize a replacement just to check an earlier request.
+
+### Compare the completed March match
+
+This two-invoice match can stay local. Before moving a larger calculation,
+check that a TypeScript version gives the same answer.
+
+After `march` succeeds, confirm the original private `REPORT_DB` path. Save
+the full GET response alongside the queue. It includes the request ID,
+calculation revision and input digest that the terminal summary leaves out.
+
+```sh
+uv run --locked --group demo python -B demo.py receipt march --save-receipt "$REPORT_DB.march.json"
+```
+
+This GET never starts work. It refuses a pending receipt or an existing
+file. For a local comparison, use the printed path with
+[the comparison ZIP](https://github.com/primitivesystemsdev/examples/blob/f8c49df029cd3edd535abbae40024cd32e7842aa/examples/fastapi-match/README.md#download-the-march-example)
+under **Check a saved receipt**. The starter’s `GET /reports/march` returns
+the same JSON as the template for this synthetic batch. The file identifies
+neither the owner nor the database.
+Expect `"matchesSavedResult":true`. Skip the new demo.
+
+For a [local bundle and credit preview](https://github.com/primitivesystemsdev/examples/blob/f8c49df029cd3edd535abbae40024cd32e7842aa/examples/fastapi-match/README.md#already-have-the-125-cent-march-receipt),
+use the examples checkout with the same file instead of the ZIP. Review the
+TypeScript job and estimate before separately approving any upload or spend.
 
 ## Start the worker before the request
 

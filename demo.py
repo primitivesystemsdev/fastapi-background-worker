@@ -15,7 +15,9 @@ BATCHES = {
 }
 
 
-async def request(action, key):
+async def request(action, key, *, save_receipt=None):
+    if save_receipt is not None and action != "receipt":
+        raise SystemExit("--save-receipt is for a GET only. Nothing submitted.")
     database = Path(os.environ.get("REPORT_DB", ""))
     if not database.is_absolute() or not database.is_file():
         raise SystemExit("Set REPORT_DB to the absolute path of your initialized queue.")
@@ -72,6 +74,17 @@ async def request(action, key):
                 f"GET {path} pending. Run the original worker with the same REPORT_DB "
                 f"and calculation.py SHA-256 {receipt['revision']}. Do not approve again."
             )
+        if save_receipt is not None:
+            if receipt["state"] != "succeeded":
+                raise SystemExit(f"GET {path} pending. No file saved. Check this receipt again later.")
+            try:
+                with open(save_receipt, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
+                    file.write(response.content + b"\n")
+            except FileExistsError:
+                raise SystemExit("File already exists. Choose a new path for the receipt.") from None
+            except OSError:
+                raise SystemExit("Could not save the full receipt. Retry the GET with a new path.") from None
+            print(f"Saved the completed receipt to {save_receipt}")
         print(f"GET {path} {receipt['state']}")
         if receipt["state"] == "succeeded":
             print(json.dumps(receipt["result"], sort_keys=True))
@@ -87,5 +100,9 @@ if __name__ == "__main__":
         help="approve submits a batch (POST). receipt only reads its status (GET).",
     )
     parser.add_argument("key", choices=BATCHES, help="Synthetic invoice batch from demo.py.")
+    parser.add_argument(
+        "--save-receipt", metavar="FILE",
+        help="With receipt only, save the completed GET body to a new private JSON file.",
+    )
     args = parser.parse_args()
-    asyncio.run(request(args.action, args.key))
+    asyncio.run(request(args.action, args.key, save_receipt=args.save_receipt))
