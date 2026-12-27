@@ -104,18 +104,22 @@ input digest without another POST.
 uv run --locked --group demo python -B demo.py receipt march
 ```
 
-If `pending` and no worker is active, run the worker once, then read again. Expect
-`GET /reports/march succeeded` and `{"minimumInvoices": 2}`. If already
-complete, keep the result. Stop if the receipt is missing or mismatched.
+If you lost a reply, stop after this check. Keep a completed result.
+For a missing or mismatched receipt, check the original project and queue.
+
+For `pending`, only with permission to finish this report and no worker
+active, run the matching calculation in a separate process. `finish` checks
+the demo owner, key, revision and input. It leaves older jobs alone.
 
 ```sh
-uv run --locked --group demo python -EBS -m report_jobs work "$REPORT_DB" &&
+uv run --locked --group demo python -EBS demo.py finish march &&
   uv run --locked --group demo python -B demo.py receipt march
 ```
 
-If `work` exits with status 1 and says **another calculation revision**,
-a job from a different release is still waiting. Even changing line endings in `calculation.py`
-can do this. [Restore the reviewed worker](report_jobs/README.md#recover-work-left-by-an-upgrade)
+Expect `GET /reports/march succeeded` and `{"minimumInvoices": 2}`.
+On any error, stop. Don't switch to `report_jobs work`. It can take an
+earlier job for another owner. If the calculation changed, even just the
+line endings, [restore the reviewed worker](report_jobs/README.md#recover-work-left-by-an-upgrade)
 and use the same `REPORT_DB`. Check the receipt there before and after
 pickup. Keep the queue intact and leave the original approval in place.
 
@@ -124,7 +128,7 @@ new requests. Once you change that pin, check old receipts from the
 original release too.
 
 Try `april` with the same queue and a new approval. Start at `approve april`,
-then use `receipt april` around the worker step. The extra 125-cent invoice
+then use `receipt april` before and after `finish april`. The extra 125-cent invoice
 brings the answer down to one. Use a new key for each new batch.
 If a lookup fails, check the path and restore the original queue. Never
 initialize a replacement just to check an earlier request.

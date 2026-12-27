@@ -6,6 +6,9 @@
   GET the original path as the same signed-in owner. Check `id`, `revision`
   and `inputSha256` against the approval. Stop after the read, even if the
   receipt is missing. Never approve again to recover a reply.
+- With separate permission to finish one pending demo report and no active
+  worker, use `demo.py finish march` or `demo.py finish april` for the original
+  key. Read the receipt again. Keep real app approvals outside this demo.
 - For a new app on separate hosts sharing a PostgreSQL primary, use the
   [separate invoice example](README.md#use-postgresql-on-separate-hosts).
   Keep existing queues and receipts in their original project.

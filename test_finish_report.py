@@ -58,6 +58,27 @@ class FinishReportTest(unittest.TestCase):
         self.assertEqual(self.jobs.read(other, "march"), earlier)
         self.assertEqual(self.path.read_bytes(), done)
 
+    def test_demo_finish_only_picks_the_reviewed_batch(self):
+        april = self.jobs.submit(1, "april", BATCHES["april"])
+        other = self.jobs.submit(2, "march", BATCHES["march"])
+        self.demo("approve")
+        self.assertEqual(self.demo("receipt"), ["GET /reports/march pending"])
+        self.assertEqual(self.demo("finish"), ["succeeded"])
+        self.assertEqual(self.demo("receipt"), ['GET /reports/march succeeded', '{"minimumInvoices": 2}'])
+        self.assertEqual(self.jobs.read(1, "april"), april)
+        self.assertEqual(self.jobs.read(2, "march"), other)
+        done = self.path.read_bytes()
+        self.assertEqual(self.demo("finish"), ["succeeded"])
+        self.assertEqual(self.path.read_bytes(), done)
+
+    def test_demo_finish_refuses_a_different_batch(self):
+        self.jobs.submit(1, "march", BATCHES["april"])
+        before = self.path.read_bytes()
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
+            self.demo("finish")
+        self.assertIn("No matching receipt", failed.exception.stderr)
+        self.assertEqual(self.path.read_bytes(), before)
+
     def test_stop_before_picking_up_other_work(self):
         self.jobs.submit(1, "march", BATCHES["march"])
         before = self.path.read_bytes()
