@@ -1,5 +1,7 @@
 """Replay one approved synthetic job across fresh Python processes."""
 
+import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -27,7 +29,7 @@ class RestartTest(unittest.TestCase):
                 self.assertIn(error, result.stderr)
                 return
             self.assertEqual(result.returncode, 0, result.stderr)
-            if project == root:
+            if project == root and "--save-receipt" not in args:
                 print(result.stdout.strip(), flush=True)
             return result.stdout.splitlines()
 
@@ -35,9 +37,18 @@ class RestartTest(unittest.TestCase):
             return invoke("-EBS", "-m", "report_jobs", action, database)
 
         worker("init")
+        saved = Path(directory) / "march receipt.json"
+        export = ("--save-receipt", str(saved))
+        before = Path(database).read_bytes()
+        invoke("-B", "demo.py", "approve", "march", *export, error="GET only")
+        self.assertEqual(Path(database).read_bytes(), before)
+        self.assertFalse(saved.exists())
         self.assertEqual(invoke("-B", "demo.py", "approve", "march"),
                          ["POST /reports/march 202 (reply body discarded)"])
         self.assertEqual(invoke("-B", "demo.py", "receipt", "march"), ["GET /reports/march pending"])
+
+        invoke("-B", "demo.py", "receipt", "march", *export, error="pending. No file saved")
+        self.assertFalse(saved.exists())
 
         # A missing receipt is not permission to approve another request.
         before = Path(database).read_bytes()
@@ -62,6 +73,19 @@ class RestartTest(unittest.TestCase):
         expected = ["GET /reports/march succeeded", '{"minimumInvoices": 2}']
         for project in (root, edited):
             self.assertEqual(invoke("-B", "demo.py", "receipt", "march", project=project), expected)
+        before = Path(database).read_bytes()
+        invoke("-B", "demo.py", "receipt", "march", *export)
+        self.assertEqual(json.loads(saved.read_bytes()), {
+            "id": "march", "state": "succeeded", "result": {"minimumInvoices": 2},
+            "revision": hashlib.sha256((root / "report_jobs/calculation.py").read_bytes()).hexdigest(),
+            "inputSha256": hashlib.sha256(b'{"invoices":[50,75],"payment":125}').hexdigest(),
+        })
+        if os.name == "posix":
+            self.assertEqual(saved.stat().st_mode & 0o077, 0)
+        saved.write_bytes(b"keep this file")
+        invoke("-B", "demo.py", "receipt", "march", *export, error="File already exists")
+        self.assertEqual(saved.read_bytes(), b"keep this file")
+        self.assertEqual(Path(database).read_bytes(), before)
         self.assertEqual(worker("work"), ["No pending jobs for this calculation revision."])
 
     def test_starter_help_without_site_packages(self):
