@@ -17,7 +17,8 @@ March result with TypeScript](#compare-the-completed-march-match) before conside
 The Python invoice worker stays local. The [separate Primitive stock forecast](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project)
 sends a stock count, seed and trial count to a different TypeScript job.
 
-Already have a FastAPI app? [Keep your routes and move only the report](#already-have-the-invoices-on-your-server).
+Already have a FastAPI app? [Add report routes without a checkout](#add-report-routes-without-a-checkout)
+or [keep your existing payment handlers](#already-have-the-invoices-on-your-server).
 
 The starter includes [instructions for coding agents](AGENTS.md). The
 [FastAPI guide](https://primitivesystemsdev.github.io/examples/skills/#first-fastapi-worker)
@@ -248,6 +249,64 @@ a concurrent file swap.
   Keep one worker, one private persistent disk and the original code for
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
+
+### Add report routes without a checkout
+
+For a **new** queue on one machine, you can generate just `report_jobs/`.
+Review the [generator](https://github.com/primitivesystemsdev/examples/blob/9da909eff68867b515793ddbb643481c81f77ea4/python/first_worker/scaffold.py)
+and save the [0.0.6 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-9da909ef/primitive_fastapi_forecast_demo-0.0.6-py3-none-any.whl)
+in a new private folder outside your app. Use Bash or Zsh, `shasum` and
+Python 3.11+ with SQLite, FastAPI, Pydantic 2 and HTTPX for the test.
+Run this in that folder. It leaves your app and its dependencies alone.
+
+```sh
+wheel=primitive_fastapi_forecast_demo-0.0.6-py3-none-any.whl
+printf '%s  %s\n' 'ff016110e9b5cfc81028df3cd34ffe933176915365d52c9565eb5b7421f7c0d5' "$wheel" |
+  shasum -a 256 -c - &&
+  env -u PYTHONHOME PYTHONPATH="./$wheel" python3 -BPS -c 'from first_worker.scaffold import main; main()' report_jobs --app-jobs &&
+  python3 -B -m unittest -v report_jobs.test_jobs.ReportsTest.test_pickup_by_owner_and_request_preserves_fifo
+```
+
+Expect one passing test. Two owners have a `march` report with identical
+amounts. The test finishes the later one first, then checks that ordinary
+queue processing still picks the oldest. It uses a temporary SQLite file.
+If the package was created but the test needs a missing dependency,
+activate your test environment and rerun only the last line.
+
+Check that `report_jobs` is unused in your app and environment. Copy just
+that folder, including its license, into your app's import root. Follow
+[the router setup](report_jobs/README.md#connect-your-existing-app)
+to supply authentication, server-side approval and a private queue.
+
+**Permission to finish only one report?** The `report_jobs work` command
+can take another owner's job. In a separate trusted process with no other
+worker running, use the original approved snapshot from your server
+and the same absolute `REPORT_DB` path as the app.
+
+```python
+import hashlib
+from report_jobs.jobs import Jobs, encode
+
+def finish_one(database, owner, key, revision, batch):
+    jobs = Jobs(database)
+    expected = {
+        "id": key, "revision": revision, "state": "pending",
+        "inputSha256": hashlib.sha256(encode(batch).encode()).hexdigest(),
+    }
+    if jobs.revision != revision or jobs.read(owner, key) != expected:
+        raise ValueError("Check the original receipt, queue and release.")
+    if not jobs.work_request(owner, key):
+        raise RuntimeError("No pickup. Check the original receipt.")
+```
+
+After a lost reply, GET the original URL as the same owner and stop there.
+Only run `finish_one` with separate permission. Check the receipt again
+after pickup or any error. Never submit again to recover the result.
+
+To try this in your private test folder, save `first_post.py` from the
+[lost 202 exercise](https://github.com/primitivesystemsdev/sqlite-report-worker/tree/da80b866355102c54f43cc3082577550f98e4d74/fastapi-app)
+beside `report_jobs/` and run `python3 -B first_post.py`. It uses a temporary
+queue and leaves the other customer's earlier report pending.
 
 ### Already have the invoices on your server?
 
