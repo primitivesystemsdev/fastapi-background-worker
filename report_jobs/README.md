@@ -35,13 +35,30 @@ deployment configuration. Initialize the file once, never on startup.
 For a new private directory on a development machine, run this from
 the parent of `report_jobs` and use the same path in both terminals.
 
+Already have a queue or lost a reply? Skip setup. Restore the original
+`REPORT_DB` and check the receipt as the same owner.
+
+Use Python 3.11+ in both terminals. The Bash and Zsh examples use
+`python3`. If you ran the starter with uv, you can use
+`./.venv/bin/python` from the project root instead. Running `uv run`
+doesn’t activate that environment in your shell.
+
 ```sh
-export REPORT_DB="$HOME/.report-jobs/reports.sqlite"
-mkdir -m 700 "$HOME/.report-jobs" &&
-  python -EBS -m report_jobs init "$REPORT_DB"
+if [[ -n ${REPORT_DB:-} ]]; then
+  echo 'REPORT_DB is already set. Check the original queue.' >&2
+else
+  python3 -ISB -c 'import sqlite3, sys
+if sys.version_info < (3, 11): raise SystemExit("Use Python 3.11 or later.")' &&
+    mkdir -m 700 "$HOME/.report-jobs" &&
+    export REPORT_DB="$HOME/.report-jobs/reports.sqlite" &&
+    python3 -EBS -m report_jobs init "$REPORT_DB"
+fi
 ```
 
-Stop if either command fails. An existing file may hold approved work.
+Wait for `Created the queue.` Set the same absolute `REPORT_DB` in the
+other terminal. Stop on any error. If an earlier command created the
+directory but couldn’t find Python, confirm the directory is new and
+empty and the path is unchanged. Then run just the corrected `init` line.
 If the worker cannot open it, check the absolute path, disk mount and
 permissions in both terminals. Keep the original queue. Running `init` at
 a new path would leave the old requests behind.
@@ -87,7 +104,7 @@ See `test_jobs.py` for a synthetic policy.
    using `encode` from `report_jobs.jobs`. A missing or mismatched
    receipt needs investigation. Never grant another approval to recover.
 3. To run the oldest pending job for this revision, even with the app stopped,
-   run `python -EBS -m report_jobs work "$REPORT_DB"` from the same release.
+   run `python3 -EBS -m report_jobs work "$REPORT_DB"` from the same release.
    Run once per job. Restart the app if needed and GET the original path.
    Expect `succeeded` and `{"minimumInvoices":2}` in `result`.
 
@@ -119,12 +136,12 @@ Use the release that accepted the original work.
    compare its `revision` with the output of this command. Stop if they differ.
 
    ```sh
-   python -ISB -c 'import hashlib, pathlib
+   python3 -ISB -c 'import hashlib, pathlib
    print(hashlib.sha256(pathlib.Path("report_jobs/calculation.py").read_bytes()).hexdigest())'
    ```
 
 4. From that same directory, run
-   `python -EBS -m report_jobs work "$REPORT_DB"` once per job, using the
+   `python3 -EBS -m report_jobs work "$REPORT_DB"` once per job, using the
    original absolute path. Then return to the new release.
 
 Older releases can report no work and exit successfully while jobs for a
