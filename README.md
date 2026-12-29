@@ -19,6 +19,7 @@ sends a stock count, seed and trial count to a different TypeScript job.
 
 Already have a FastAPI app? [Run a report with your own request model](#add-report-routes-without-a-checkout)
 or [keep your existing payment handlers](#already-have-the-invoices-on-your-server).
+[Check a TypeScript port against your saved totals](#compare-a-completed-report-with-a-typescript-port).
 
 The starter includes [instructions for coding agents](AGENTS.md). The
 [FastAPI guide](https://primitivesystemsdev.github.io/examples/skills/#first-fastapi-worker)
@@ -324,6 +325,67 @@ To try this in your private test folder, save `first_post.py` from the
 beside `report_jobs/` and run `python3 -B first_post.py`. It uses a temporary
 queue and leaves the other customer's earlier report pending.
 
+### Compare a completed report with a TypeScript port
+
+**Lost a reply?** GET the original receipt as the same owner and stop.
+
+**No receipt yet?** At the root of the [examples checkout](https://github.com/primitivesystemsdev/examples/tree/abbb21437d34c3818038036086f1f45433e652b3),
+run `python3 -ISB examples/fastapi-match/test_sales_pair.py` and stop.
+It checks 17 + 23 and rejects a changed input or answer. The TypeScript
+steps need macOS or Linux, Python 3.11+ and Node 24.24+ on 24.x or 26.15.1+
+on 26.x. The March ZIP only handles the invoice example.
+
+**Have a completed report?** Use only an approved synthetic example with
+integer amounts. A POST body can omit a default fee or use an alias like
+`amountCents`. The worker saved the validated field names and defaults.
+
+In the starter checkout or a Copier project, test the export with
+`uv run --locked --group demo python -B test_save_comparison.py`.
+The test removes its temporary queue and files. It may download dependencies.
+
+The 0.0.8 `--app-jobs` command above creates only `report_jobs/`. Copy
+[save_comparison.py](save_comparison.py) from the starter into your app
+beside `report_jobs/`.
+In a trusted local script, check the session's access and load the approval
+by owner and key. Use the original absolute database path, saved
+`model_dump()` dictionary and reviewed revision. Set `private_folder` to
+a new absolute path outside the app.
+
+```python
+from save_comparison import save_comparison
+
+save_comparison(
+    private_folder, database=database, owner=session.user_id, key=approval.key,
+    revision=approval.revision, batch=approval.batch,
+)
+```
+
+This reads the same receipt as GET. It checks the input and calculation
+revision, then writes `sample.json` and `receipt.json` without rerunning the
+job. Existing folders are refused. Stop on any error. Keep the files private.
+The receipt doesn't identify the owner or database.
+
+Switch to the root of the examples checkout linked above. Set `app` to the
+export folder and `calc` to the approved Python source. Replace the first
+shell block in
+[Check your own totals](https://github.com/primitivesystemsdev/examples/blob/abbb21437d34c3818038036086f1f45433e652b3/examples/fastapi-match/README.md#check-your-own-totals)
+with this one so you keep the exported sample. Stop if a check fails.
+
+```sh
+umask 077
+ex="$PWD/examples"
+bring="$ex/bring-a-job"
+app='/absolute/path/to/the/new/folder'
+receipt="$app/receipt.json"
+calc='/absolute/path/to/report_jobs/calculation.py'
+test -f "$ex/fastapi-match/check_port.py" &&
+  cd "$app" && test -f sample.json && test -f "$receipt" && test -f "$calc"
+```
+
+Stay in that shell and continue where the guide saves `total.mts`.
+Keep `sample.json` unchanged. Adapt `total.mts` and replace `may` with the
+original request key in the final check. A match covers one input.
+
 ### Already have the invoices on your server?
 
 Keep your existing handlers. [ReportHandoff](handoff.py) registers no routes.
@@ -485,6 +547,10 @@ uv run --locked --group demo python -B test_invoice_tools.py
 Expect `march: pending after a lost reply, then succeeded with 2 invoices`.
 The test discovers the tools by name, discards the first response body,
 checks the receipt from a fresh app and runs a separate worker.
+
+If the next chat should see only one saved payment, use the
+[read-only match example](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/37b550b61fda02fc78ec4908b1321593be4b66f4/open_webui_match)
+in the full starter checkout. Copier leaves out that optional directory.
 
 **Connect your own app.** Start with the [server-side payment snapshot](#already-have-the-invoices-on-your-server).
 Mount a separate FastAPI app with its own schema and authentication.
@@ -714,7 +780,10 @@ To try a saved result, follow the [disposable database test](https://github.com/
 
 Use [Copier](https://copier.readthedocs.io/en/stable/generating/) if you
 want to bring later changes into your own project. Review a [commit](https://github.com/primitivesystemsdev/fastapi-background-worker/commits/main)
-that includes `copier.yml`. Set `WORKER_SHA` to its full 40-character SHA.
+that includes `copier.yml`. For a new project that will
+[compare saved totals](#compare-a-completed-report-with-a-typescript-port),
+check that the same commit includes `save_comparison.py`.
+Set `WORKER_SHA` to that starter commit’s full 40-character SHA.
 With Git and Copier (tested with 9.19.2), run this in Bash or Zsh outside
 existing projects.
 
