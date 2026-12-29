@@ -628,7 +628,8 @@ from report_status import report_status
 def match_status(key: Key, request: Request, owner=Depends(current_owner)):
     row = payments.for_owner(owner, key)
     return report_status(
-        reports, owner, key, row.revision, row.batch, request.url.query
+        reports, owner, key, row.revision, row.batch, request.url.query,
+        prefix=request.scope.get("root_path", ""),
     )
 ```
 
@@ -637,10 +638,20 @@ the browser. Pass the original query string. The handler accepts an empty
 query or `check=1` through `check=5`. In the `app/` layout, copy `report_status.py` too and
 import from `app.report_status`.
 
-The links assume the app is mounted at `/`. Open `/payments/march/report` directly
-to check a pending request with a manual refresh link and no JavaScript.
+Open `/payments/march/report` to check a pending request without JavaScript.
+If you mount this app at `/saas/ledger`, open `/saas/ledger/payments/march/report`.
+The example keeps refresh links inside that mount. For an `APIRouter` prefix,
+include the router path too, for example `prefix="/saas/ledger/api"`.
+Use the app’s configured path with letters, digits, underscores or hyphens in
+each segment and no trailing slash. The default empty prefix works at `/`.
+
+If you also mount the [authenticated CSV route](#download-a-saved-match-as-csv)
+beside the status handler, pass `download_csv=True` to `report_status`. A
+completed report then shows **Download CSV**. The download checks access again.
+
 If your existing page already loads a trusted copy of htmx, you can load the
-status into a panel. Render the original key on the server in place of `march`.
+status into a panel. Render the original key and mount path on the server.
+This example uses the site root.
 
 ```html
 <div id="match-status">

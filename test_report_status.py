@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from httpx import ASGITransport, AsyncClient
 
 from handoff import ReportHandoff
+from report_csv import report_csv
 from report_jobs.jobs import REVISION, Jobs
 from report_status import LIMIT, report_status
 
@@ -30,7 +31,8 @@ class ReportStatusTest(unittest.IsolatedAsyncioTestCase):
             (OTHER, "march"): (REVISION, MATCH),
         }
         reports = ReportHandoff(self.path, lambda owner, *work: owner == OWNER)
-        app = FastAPI()
+        self.download_csv = False
+        self.app = app = FastAPI()
 
         def payment(key: str):
             record = self.records.get((self.user, key))
@@ -44,7 +46,14 @@ class ReportStatusTest(unittest.IsolatedAsyncioTestCase):
 
         @app.get("/payments/{key}/report")
         def report(request: Request, record=Depends(payment)):
-            return report_status(reports, *record, request.url.query)
+            return report_status(
+                reports, *record, request.url.query,
+                prefix=request.scope.get("root_path", ""), download_csv=self.download_csv,
+            )
+
+        @app.get("/payments/{key}/report.csv")
+        def download(record=Depends(payment)):
+            return report_csv(reports, *record)
 
         self.api = AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.api.aclose)
@@ -85,6 +94,31 @@ class ReportStatusTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn(text, page)
             self.assertNotIn("hx-get", page)
             self.assertNotIn("hx-trigger", page)
+            self.assertNotIn("Download CSV", page)
+
+    async def test_mounted_app_recovers_then_downloads(self):
+        host = FastAPI()
+        host.mount("/saas/ledger", self.app)
+        self.download_csv = True
+        url = "/saas/ledger" + URL
+        async with AsyncClient(transport=ASGITransport(app=host), base_url="http://test") as api:
+            waiting = await api.get(url)
+            self.assertNotIn(".csv", waiting.text)
+            for attr, expected in [("href", url), ("hx-get", url + "?check=1")]:
+                (path,) = re.findall(rf'{attr}="([^"]+)"', waiting.text)
+                self.assertEqual(path, expected)
+                self.assertIn("Waiting", (await api.get(path)).text)
+
+            self.assertTrue(self.jobs.work_request(OWNER, "march"))
+            ready = await api.get(url)
+            (path,) = re.findall(r'href="([^"]+)"', ready.text)
+            self.assertEqual(path, url + ".csv")
+            self.assertNotIn("hx-get", ready.text)
+            saved = await api.get(path)
+            self.assertEqual(saved.headers["cache-control"], "no-store")
+            self.assertEqual(saved.content, b"payment_cents,matched,minimum_invoices\r\n125,yes,2\r\n")
+            self.user = OTHER
+            self.assertEqual((await api.get(path)).status_code, 404)
 
     async def test_one_invoice_and_revoked_access(self):
         self.records[OWNER, "may"] = REVISION, {"invoices": [125], "payment": 125}
