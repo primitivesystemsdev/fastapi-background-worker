@@ -32,6 +32,9 @@ includes a restart test with two users and a temporary queue.
 Using a server-rendered form? [Read an approved invoice match after closing
 the tab](#did-the-match-start-before-i-closed-the-tab).
 
+Using an AI assistant? [Queue a match and read it from a later chat](#ask-for-an-invoice-match-in-open-webui)
+with Open WebUI. The app keeps the invoice amounts and approval.
+
 Want the worker to wait for the next request? [Start it before the API submits anything](#start-the-worker-before-the-request).
 
 For a live update, [stream the saved report’s status](#stream-a-saved-report-with-fastapi).
@@ -463,6 +466,81 @@ A completed report prints `succeeded` without running again. Read the
 result through the original authenticated GET. On any error, stop and
 check the original receipt. Never switch to a queue-wide worker to retry
 one specific ID.
+
+### Ask for an invoice match in Open WebUI
+
+Give the agent a payment ID like `march`. Your app looks up the approved
+amounts. The queue tool saves the request and returns a receipt. A later
+chat can read the result without starting the job again.
+
+Try the [two tools](invoice_tools.py) from the starter root with Python 3.11+
+and uv. The first run may download dependencies. The [test](test_invoice_tools.py)
+uses a temporary queue, synthetic records and an in-process OpenAPI client.
+It needs no account, model, listener or Open WebUI installation.
+
+```sh
+uv run --locked --group demo python -B test_invoice_tools.py
+```
+
+Expect `march: pending after a lost reply, then succeeded with 2 invoices`.
+The test discovers the tools by name, discards the first response body,
+checks the receipt from a fresh app and runs a separate worker.
+
+**Connect your own app.** Start with the [server-side payment snapshot](#already-have-the-invoices-on-your-server).
+Mount a separate FastAPI app with its own schema and authentication.
+Use your existing private queue and two synchronous functions.
+
+- `owner_for_token(token)` verifies a bearer token for this service and
+  returns the authorized owner's positive integer ID or UUID, or `None`.
+- `payments.for_owner(owner, key)` checks access on every call and loads
+  the immutable row with `revision` and `batch`. Return `None` or raise
+  404 when access is unavailable.
+
+```python
+from invoice_tools import invoice_tools
+
+app.mount(
+    "/invoice-tools",
+    invoice_tools(database, owner_for_token, payments.for_owner),
+)
+```
+
+This publishes only `read_invoice_match`. To also offer `queue_invoice_match`,
+pass `approved=approved` to `invoice_tools`. Keep approval outside the chat.
+Your policy must check the exact owner, payment ID, revision and ordered
+batch. Neither tool can approve a payment or run the worker.
+
+**Connect one operator.** Start with the reader and an existing synthetic
+payment. Use a dedicated app key for that owner. An Open WebUI login or
+a browser session in your app doesn't supply this key. Keep credentials
+out of chat and leave cookie forwarding off.
+
+- **From the Open WebUI backend**, open the admin **Settings → Integrations**
+  and [add an OpenAPI connection](https://docs.openwebui.com/features/tools/openapi-servers/)
+  under Tools. Use the mounted URL, such as `https://app.example/invoice-tools`,
+  with the default `openapi.json` path. Select Bearer and restrict Access
+  before saving. Everyone allowed to use that connection acts as the same
+  app owner. Check which administrators can use it too.
+- **From your own computer**, if you already use [Open WebUI Tether](https://docs.openwebui.com/ecosystem/tether/),
+  check its license and the WebUIs signed in on that device. Enabled tools
+  are shared with all those connections. In Tether **Settings → Integrations**,
+  add an OpenAPI tool server with the mounted URL reachable from that computer
+  and the app key. Enable it only if you trust every connected instance with
+  that access. Find it under **+ → Tools → Your devices** in chat.
+
+Choose one path. Leave the server read-only until you've checked the result
+against the original receipt. For multiple owners, each caller needs an
+identity your app can verify. A shared key can't distinguish them. Only
+share payment IDs, receipt metadata and results the model may see.
+
+Enable the connection under **+ → Tools** in chat. For a saved payment
+with key `march`, ask “Read the invoice match for march.”
+For a new approved report, call `queue_invoice_match` once. A pending
+receipt still needs an [authorized worker](#finish-one-approved-report).
+Once the worker finishes, use `read_invoice_match` to get the result.
+Check the original receipt before acting on a chat summary.
+After a lost reply, read the same key as the same owner. If the receipt is
+missing or different, stop and check the original approval and queue.
 
 ### Did the match start before I closed the tab?
 
