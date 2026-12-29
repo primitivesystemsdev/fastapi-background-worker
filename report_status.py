@@ -2,13 +2,15 @@
 
     @app.get("/payments/{key}/report")
     def report(request: Request, record=Depends(payment)):
-        return report_status(reports, *record, request.url.query)
+        return report_status(reports, *record, request.url.query,
+                             prefix=request.scope.get("root_path", ""))
 
 Here `payment` authenticates the owner and loads the immutable server-side
 (owner, key, revision, batch). Pass "" as the query to embed the first fragment.
 """
 
 import json
+import re
 
 from fastapi import HTTPException
 from fastapi.responses import HTMLResponse
@@ -36,8 +38,10 @@ def _conclusion(saved, invoices):
     return f"This payment takes at least {count} invoices to match."
 
 
-def report_status(reports, owner, key, revision, batch, query):
+def report_status(reports, owner, key, revision, batch, query, *, prefix="", download_csv=False):
     """Render one verified receipt. Errors propagate and never schedule a refresh."""
+    if not isinstance(prefix, str) or not re.fullmatch(r"(?:/[a-zA-Z0-9_-]+)*", prefix):
+        raise ValueError("Use an empty prefix or a mount path such as /app/billing.")
     check = _CHECKS.get(query)
     if check is None:
         raise HTTPException(422, "Invalid refresh counter.", headers=_PRIVATE)
@@ -47,9 +51,9 @@ def report_status(reports, owner, key, revision, batch, query):
     except ValueError:
         raise HTTPException(500, "Saved result is unreadable.", headers=_PRIVATE) from None
 
+    url = f"{prefix}/payments/{key}/report"  # receipt() has validated the key.
     poll = link = ""
     if text is None:
-        url = f"/payments/{key}/report"  # receipt() has validated the key.
         link = f' <a href="{url}" hx-boost="false">Refresh status</a>'
         text = "Waiting for the worker."
         if check < LIMIT:
@@ -59,6 +63,8 @@ def report_status(reports, owner, key, revision, batch, query):
                     ' hx-push-url="false"')
         else:
             text += " Automatic checks have stopped."
+    elif download_csv:
+        link = f' <a href="{url}.csv" hx-boost="false">Download CSV</a>'
     # hx-history="false" keeps the page containing this out of htmx's local cache.
     return HTMLResponse(
         f'<section hx-history="false"{poll}><p role="status">{text}{link}</p></section>',
