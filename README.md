@@ -17,7 +17,7 @@ March result with TypeScript](#compare-the-completed-march-match) before conside
 The Python invoice worker stays local. The [separate Primitive stock forecast](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project)
 sends a stock count, seed and trial count to a different TypeScript job.
 
-Already have a FastAPI app? [Add report routes without a checkout](#add-report-routes-without-a-checkout)
+Already have a FastAPI app? [Run a report with your own request model](#add-report-routes-without-a-checkout)
 or [keep your existing payment handlers](#already-have-the-invoices-on-your-server).
 
 The starter includes [instructions for coding agents](AGENTS.md). The
@@ -252,31 +252,44 @@ a concurrent file swap.
 
 ### Add report routes without a checkout
 
-For a **new** queue on one machine, you can generate just `report_jobs/`.
-Review the [generator](https://github.com/primitivesystemsdev/examples/blob/9da909eff68867b515793ddbb643481c81f77ea4/python/first_worker/scaffold.py)
-and save the [0.0.6 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-9da909ef/primitive_fastapi_forecast_demo-0.0.6-py3-none-any.whl)
+For a **new** queue on one machine, try a sales total before editing your
+app. The generator copies just `report_jobs/`.
+
+This starter's bundled router and wheels through 0.0.7 lack `batch_model`.
+Keep existing projects and queues in place. Generate a separate copy below
+and compare `report_jobs/routes.py` before adapting an older app.
+
+Review the [generator](https://github.com/primitivesystemsdev/examples/blob/d1a486ff4c4e955f81c1fcbdf9e9263d24f50a3a/python/first_worker/scaffold.py)
+and save the [0.0.8 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-d1a486ff/primitive_fastapi_forecast_demo-0.0.8-py3-none-any.whl)
 in a new private folder outside your app. Use Bash or Zsh, `shasum` and
 Python 3.11+ with SQLite, FastAPI, Pydantic 2 and HTTPX for the test.
 Run this in that folder. It leaves your app and its dependencies alone.
 
 ```sh
-wheel=primitive_fastapi_forecast_demo-0.0.6-py3-none-any.whl
-printf '%s  %s\n' 'ff016110e9b5cfc81028df3cd34ffe933176915365d52c9565eb5b7421f7c0d5' "$wheel" |
+wheel=primitive_fastapi_forecast_demo-0.0.8-py3-none-any.whl
+printf '%s  %s\n' 'fc087366bebf9ab1f2aa4a84e2b3598abc494686d749ad2c0325388b59efc5b0' "$wheel" |
   shasum -a 256 -c - &&
   env -u PYTHONHOME PYTHONPATH="./$wheel" python3 -BPS -c 'from first_worker.scaffold import main; main()' report_jobs --app-jobs &&
-  python3 -B -m unittest -v report_jobs.test_jobs.ReportsTest.test_pickup_by_owner_and_request_preserves_fifo
+  python3 -EB -m unittest -v \
+    report_jobs.test_jobs.ReportsTest.test_custom_report \
+    report_jobs.test_jobs.ReportsTest.test_pickup_by_owner_and_request_preserves_fifo
 ```
 
-Expect one passing test. Two owners have a `march` report with identical
-amounts. The test finishes the later one first, then checks that ordinary
-queue processing still picks the oldest. It uses a temporary SQLite file.
-If the package was created but the test needs a missing dependency,
-activate your test environment and rerun only the last line.
+Expect two passing tests. The first submits `{"amounts":[17,23]}`, runs a
+separate worker and checks `{"total":40}` from a fresh app. The second
+finishes one owner's report first and checks that ordinary pickup still
+takes the oldest pending job. Both use temporary SQLite files.
+If a test dependency is missing after generation, activate your test
+environment and rerun just the `python3 -EB -m unittest` command with both
+test names.
 
 Check that `report_jobs` is unused in your app and environment. Copy just
-that folder, including its license, into your app's import root. Follow
-[the router setup](report_jobs/README.md#connect-your-existing-app)
-to supply authentication, server-side approval and a private queue.
+that folder, including its license, into your app's import root. Open
+**Connect your existing app** in the generated `report_jobs/README.md` to
+wire authentication, server-side approval and a private queue. To
+[try the sales example](https://github.com/primitivesystemsdev/examples/blob/d1a486ff4c4e955f81c1fcbdf9e9263d24f50a3a/python/first_worker/app_jobs/README.md#adapt-the-calculation),
+pass `batch_model=Sales` to `reports` and wrap your function in
+`calculation.py`. Approve the validated `model_dump()` including defaults.
 
 **Permission to finish only one report?** The `report_jobs work` command
 can take another owner's job. In a separate trusted process with no other
