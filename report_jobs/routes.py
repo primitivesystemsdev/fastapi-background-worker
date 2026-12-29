@@ -1,5 +1,6 @@
 """Mount these routes under your app's authentication and approval policy."""
 
+import sqlite3
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -48,9 +49,16 @@ def reports(database, current_owner, approved):
     @router.get("/reports/{key}", responses={
         200: {"model": Pending | Succeeded},
         404: {"description": "No receipt for this owner and ID"},
+        503: {"description": "Receipt unavailable. Check the original queue."},
     })
     def read(key: Key, response: Response, user=Depends(owner)):
-        receipt = jobs.read(user, key)
+        try:
+            receipt = jobs.read(user, key)
+        except sqlite3.Error:
+            raise HTTPException(
+                503, "Receipt unavailable. Check the original queue and GET the same ID.",
+                headers=no_store,
+            ) from None
         if receipt is None:
             raise HTTPException(404, headers=no_store)
         response.headers.update(no_store)
@@ -60,6 +68,7 @@ def reports(database, current_owner, approved):
         200: {"model": Succeeded, "description": "Previously completed", "headers": location},
         202: {"model": Pending, "description": "Waiting for the worker", "headers": location},
         409: {"description": "ID used for different work"},
+        503: {"description": "Save unconfirmed. GET the same ID before any further action."},
     })
     def submit(key: Key, batch: Batch, response: Response, user=Depends(owner)):
         if approved(user, key, jobs.revision, batch.model_dump()) is not True:
@@ -70,6 +79,11 @@ def reports(database, current_owner, approved):
             raise HTTPException(
                 409, "Request ID already used for different work.", headers=no_store,
             )
+        except sqlite3.Error:
+            raise HTTPException(
+                503, "Save unconfirmed. GET the same ID. Do not submit again.",
+                headers=no_store,
+            ) from None
         response.headers.update(no_store)
         response.headers["Location"] = f"./{key}"
         response.status_code = 202 if receipt["state"] == "pending" else 200

@@ -178,9 +178,9 @@ class ReportsTest(unittest.IsolatedAsyncioTestCase):
 
                 app.include_router(reports(path, lambda: user, approved), prefix="/api")
                 operations = app.openapi()["paths"]["/api/reports/{key}"]
-                self.assertIn("404", operations["get"]["responses"])
+                self.assertLessEqual({"404", "503"}, operations["get"]["responses"].keys())
                 post = operations["post"]["responses"]
-                self.assertLessEqual({"200", "202", "403", "409"}, post.keys())
+                self.assertLessEqual({"200", "202", "403", "409", "503"}, post.keys())
                 self.assertTrue(post["202"]["content"]["application/json"]["schema"])
                 return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
@@ -202,7 +202,20 @@ class ReportsTest(unittest.IsolatedAsyncioTestCase):
 
                 with patch.object(Jobs, "connect", disconnect_after_write):
                     accepted = await api.post(url, json=first)
+                # The original receipt still exists on the unavailable volume.
+                # Neither a lookup nor an approved POST may create another queue.
+                unavailable = await api.get(url)
+                unknown = await api.post(url, json=first)
+                for response in (unavailable, unknown):
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.headers["cache-control"], "no-store")
+                    self.assertNotIn("location", response.headers)
+                    self.assertIn("GET the same ID", response.json()["detail"])
+                    self.assertNotIn(str(path), response.text)
+                self.assertIn("Do not submit again", unknown.json()["detail"])
+                self.assertFalse(path.exists())
                 offline.rename(path)
+                self.assertEqual((await api.get(url)).json(), accepted.json())
                 self.assertEqual(accepted.status_code, 202)
                 self.assertEqual(accepted.headers["location"], "./march")
                 self.assertEqual(accepted.json(), {

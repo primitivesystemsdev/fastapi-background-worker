@@ -107,6 +107,11 @@ async def request(action, key, *, save_receipt=None, save_csv=None, check_csv=No
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo.invalid") as api:
         if action == "approve":
             response = await api.post(path, json=batch)
+            if response.status_code == 503:
+                raise SystemExit(
+                    "POST 503. Save unconfirmed. Check the original REPORT_DB and use "
+                    f"demo.py receipt {key}. Do not approve again."
+                )
             if response.status_code not in (200, 202):
                 raise SystemExit(f"POST {response.status_code}. Stop and check the approval and ID.")
             print(f"POST {path} {response.status_code} (reply body discarded)")
