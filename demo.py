@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import os
+import stat
 from pathlib import Path
 
 # Review calculation.py before changing this pin. Never approve a digest on load.
@@ -26,7 +27,26 @@ def save_new(path, data, label):
     print(f"Saved the completed {label} to {path}")
 
 
-async def request(action, key, *, save_receipt=None, save_csv=None):
+def check_file(path, expected):
+    def read_only(name, flags):
+        return os.open(name, flags | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+    try:
+        if not stat.S_ISREG(os.lstat(path).st_mode):
+            raise OSError
+        with open(path, "rb", opener=read_only) as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                raise OSError
+            if file.read(len(expected) + 1) != expected:
+                raise SystemExit("CSV differs from the saved match. Keep the original file.")
+    except OSError:
+        raise SystemExit("Could not read a regular CSV file. Check the original path.") from None
+    print(f"Verified CSV: {len(expected)} bytes, SHA-256 {hashlib.sha256(expected).hexdigest()}")
+
+
+async def request(action, key, *, save_receipt=None, save_csv=None, check_csv=None):
+    if check_csv is not None and action != "receipt":
+        raise SystemExit("--check-csv is for a GET only. Nothing submitted or run.")
     if save_csv is not None and action != "receipt":
         raise SystemExit("--save-csv is for a GET only. Nothing submitted or run.")
     if save_receipt is not None and action != "receipt":
@@ -72,7 +92,8 @@ async def request(action, key, *, save_receipt=None, save_csv=None):
 
     app = create_app(database, demo_owner, approved)
     path = f"/reports/{key}"
-    if save_csv is not None:
+    csv_requested = save_csv is not None or check_csv is not None
+    if csv_requested:
         from handoff import ReportHandoff
         from report_csv import report_csv
 
@@ -92,17 +113,20 @@ async def request(action, key, *, save_receipt=None, save_csv=None):
             return
 
         response = await api.get(path)
-        if response.status_code == 202 and save_csv is not None:
+        if response.status_code == 202 and csv_requested:
             raise SystemExit(f"GET {path} pending. No file saved. Check this receipt again later.")
         if response.status_code != 200:
             raise SystemExit(
                 f"GET {path} {response.status_code}. Stop and check the original REPORT_DB and ID. "
                 "Do not approve again."
             )
-        if save_csv is not None:
+        if csv_requested:
             if response.headers.get("content-type", "").split(";")[0] != "text/csv":
                 raise SystemExit("Expected a CSV download. No file saved.")
-            save_new(save_csv, response.content, "CSV")
+            if check_csv is not None:
+                check_file(check_csv, response.content)
+            else:
+                save_new(save_csv, response.content, "CSV")
             return
         receipt = response.json()
         expected = hashlib.sha256(encode(batch).encode()).hexdigest()
@@ -138,8 +162,12 @@ if __name__ == "__main__":
         help="With receipt only, download the completed match to a new private CSV file.",
     )
     output.add_argument(
+        "--check-csv", metavar="FILE",
+        help="With receipt only, compare an existing CSV with the completed match without writing.",
+    )
+    output.add_argument(
         "--save-receipt", metavar="FILE",
         help="With receipt only, save the completed GET body to a new private JSON file.",
     )
     args = parser.parse_args()
-    asyncio.run(request(args.action, args.key, save_receipt=args.save_receipt, save_csv=args.save_csv))
+    asyncio.run(request(**vars(args)))

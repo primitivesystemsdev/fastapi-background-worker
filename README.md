@@ -783,9 +783,20 @@ uv run --locked --group demo python -B demo.py receipt march \
   --save-csv "${REPORT_DB:?Restore the original REPORT_DB}.march.csv"
 ```
 
-Open the file only after the command confirms the save. Expect
+**Lost the file save reply?** Keep the original folder, queue and filename.
+Check the existing file instead of repeating the save.
+
+```sh
+uv run --locked --group demo python -B demo.py receipt march \
+  --check-csv "${REPORT_DB:?Restore the original REPORT_DB}.march.csv"
+```
+
+Only `Verified CSV` confirms that every byte matches the completed report.
+A missing or different file stays unconfirmed. Stop and keep the originals.
+
+After a confirmed save or check, expect
 `payment_cents,matched,minimum_invoices` and `125,yes,2`. A payment with
-no exact match has `no` and an empty count. A pending report leaves no file.
+no exact match has `no` and an empty count. A pending report writes no file.
 This GET runs in process. It never approves a request or starts a worker.
 
 For your app, reuse [the authenticated payment lookup](#stream-a-saved-report-with-fastapi)
