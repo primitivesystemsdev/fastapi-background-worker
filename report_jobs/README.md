@@ -114,6 +114,11 @@ ID returns 409 after authorization. Another owner sees 404 until they have
 a receipt of their own. A receipt survives redeploys as long as the file
 survives. Restore the original reviewed release to finish its pending work.
 
+A 503 means the queue could not confirm the save or lookup. A POST may
+have committed. Check the original disk and `REPORT_DB`, then GET the same
+ID as the same owner. Never repeat the POST or initialize a replacement
+queue to recover a reply.
+
 Receipt lookup and worker pickup normally read the queue in read-only
 mode. If SQLite needs to roll back an interrupted write, they retry once
 with write access to the existing file. Keep the journal in place and

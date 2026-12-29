@@ -84,15 +84,16 @@ class RestartTest(unittest.TestCase):
 
         root = Path(__file__).resolve().parent
 
-        def invoke(*args, project=root, error=None):
+        def invoke(*args, project=root, error=None, queue=database):
             result = subprocess.run(
                 [sys.executable, *args], cwd=project,
-                env={**os.environ, "REPORT_DB": database},
+                env={**os.environ, "REPORT_DB": queue},
                 capture_output=True, text=True, timeout=30,
             )
             if error:
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(error, result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
                 return
             self.assertEqual(result.returncode, 0, result.stderr)
             if project == root and not {"--save-receipt", "--save-csv", "--check-csv"}.intersection(args):
@@ -117,6 +118,14 @@ class RestartTest(unittest.TestCase):
         self.assertFalse(saved.exists())
         self.assertEqual(invoke("-B", "demo.py", "approve", "march"),
                          ["POST /reports/march 202 (reply body discarded)"])
+        # A new shell can point at an existing file that isn't the original queue.
+        empty = Path(directory) / "empty.sqlite"
+        empty.touch()
+        invoke("-B", "demo.py", "receipt", "march", queue=str(empty),
+               error="GET /reports/march 503. Stop and check the original REPORT_DB")
+        invoke("-B", "demo.py", "approve", "april", queue=str(empty),
+               error="demo.py receipt april. Do not approve again.")
+        self.assertEqual(empty.read_bytes(), b"")
         self.assertEqual(invoke("-B", "demo.py", "receipt", "march"), ["GET /reports/march pending"])
 
         invoke("-B", "demo.py", "finish", "march", *download, error="GET only")
