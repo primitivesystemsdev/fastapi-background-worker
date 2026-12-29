@@ -10,11 +10,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
 from httpx import ASGITransport, AsyncClient
 
 from demo import REVIEWED
 from handoff import ReportHandoff
+from report_csv import CSV_RESPONSES, report_csv
 from report_jobs.jobs import Jobs, encode
 
 
@@ -34,12 +35,28 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             cwd=root, check=True, timeout=15,
         )
 
+    def test_csv_without_an_exact_match(self):
+        path = Path(self.enterContext(TemporaryDirectory())) / "reports.sqlite"
+        record = (1, "march", REVIEWED, {"invoices": [50], "payment": 125})
+        reports = ReportHandoff(path, lambda *args: args == record)
+        reports.jobs.init()
+        reports.submit(*record)
+        self.assertTrue(reports.jobs.work_request(1, "march"))
+        self.assertEqual(report_csv(reports, *record).body,
+                         b"payment_cents,matched,minimum_invoices\r\n125,no,\r\n")
+        with reports.jobs.connect() as db, db:
+            db.execute("UPDATE app_jobs SET result=?", ('{"minimumInvoices":true}',))
+        with self.assertRaises(HTTPException) as unreadable:
+            report_csv(reports, *record)
+        self.assertEqual(unreadable.exception.status_code, 500)
+
     async def test_server_side_batch(self):
         path = Path(self.enterContext(TemporaryDirectory())) / "reports.sqlite"
         Jobs(path).init()
         batch = {"invoices": [50, 75], "payment": 125}
         owner, other = UUID(int=1), 1
         records = {(owner, "march"): (REVIEWED, batch), (other, "march"): (REVIEWED, batch)}
+        download = "/payments/march/report.csv"
         grants = []
         refreshes = []
         url = "/api/payments/march/match"
@@ -76,8 +93,17 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             def read(record=Depends(payment)):
                 return reports.receipt(*record)
 
+            @app.get("/payments/{key}/report.csv", response_class=Response, responses=CSV_RESPONSES)
+            def download_report(record=Depends(payment)):
+                return report_csv(reports, *record)
+
             paths = app.openapi()["paths"]
-            self.assertEqual(list(paths), ["/api/payments/{key}/match"])
+            self.assertEqual(list(paths), ["/api/payments/{key}/match", "/payments/{key}/report.csv"])
+            endpoint = paths["/payments/{key}/report.csv"]
+            self.assertEqual(list(endpoint), ["get"])
+            responses = endpoint["get"]["responses"]
+            self.assertEqual(list(responses["200"]["content"]), ["text/csv"])
+            self.assertEqual(list(responses["202"]["content"]), ["application/json"])
             self.assertNotIn("requestBody", paths["/api/payments/{key}/match"]["post"])
             # Observe the response already sent before the simulated callback failure.
             transport = ASGITransport(app=app, raise_app_exceptions=not cache_down)
@@ -97,9 +123,14 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
 
         grants.clear()
         async with client(other) as api:
+            self.assertEqual((await api.get(download)).status_code, 404)
             self.assertEqual((await api.get(url)).status_code, 404)
         async with client(owner) as api:
             self.assertEqual((await api.post(url)).status_code, 403)
+            waiting = await api.get(download)
+            self.assertEqual(waiting.status_code, 202)
+            self.assertEqual(waiting.json(), {"state": "pending"})
+            self.assertNotIn("content-disposition", waiting.headers)
             receipt = (await api.get(url)).json()
             self.assertEqual(receipt["state"], "pending")
             expected = hashlib.sha256(encode(batch).encode()).hexdigest()
@@ -107,6 +138,7 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             for changed in [("0" * 64, batch), (REVIEWED, {**batch, "invoices": [75, 50]})]:
                 records[owner, "march"] = changed
                 self.assertEqual((await api.get(url)).status_code, 409)
+                self.assertEqual((await api.get(download)).status_code, 409)
 
         await asyncio.to_thread(
             subprocess.run, [sys.executable, "-EBS", "-m", "report_jobs", "work", str(path)],
@@ -114,6 +146,11 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
         )
         records[owner, "march"] = REVIEWED, batch
         async with client(owner) as api:
+            csv = await api.get(download)
+            self.assertEqual(csv.status_code, 200)
+            self.assertEqual(csv.headers["cache-control"], "no-store")
+            self.assertEqual(csv.headers["content-disposition"], 'attachment; filename="invoice-match.csv"')
+            self.assertEqual(csv.content, b"payment_cents,matched,minimum_invoices\r\n125,yes,2\r\n")
             result = await api.get(url)
             self.assertEqual(result.headers["cache-control"], "no-store")
             self.assertEqual(result.json(), {

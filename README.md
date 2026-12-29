@@ -39,7 +39,8 @@ with Open WebUI. The app keeps the invoice amounts and approval.
 Want the worker to wait for the next request? [Start it before the API submits anything](#start-the-worker-before-the-request).
 
 For a live update, [stream the saved report’s status](#stream-a-saved-report-with-fastapi).
-For a download after the tab closes, [save a PDF on the worker](#download-an-invoice-report-as-a-pdf).
+After the tab closes, [download the saved match as CSV](#download-a-saved-match-as-csv)
+or [save a PDF on the worker](#download-an-invoice-report-as-a-pdf).
 
 ## Try a restart
 
@@ -122,6 +123,7 @@ uv run --locked --group demo python -EBS demo.py finish march &&
 ```
 
 Expect `GET /reports/march succeeded` and `{"minimumInvoices": 2}`.
+You can now [download the saved match](#download-a-saved-match-as-csv).
 On any error, stop. Don't switch to `report_jobs work`. It can take an
 earlier job for another owner. If the calculation changed, even just the
 line endings, [restore the reviewed worker](report_jobs/README.md#recover-work-left-by-an-upgrade)
@@ -212,6 +214,7 @@ uv run --locked --group demo python -B demo.py receipt march
 ```
 
 Expect `GET /reports/march succeeded` and `{"minimumInvoices": 2}`.
+You can now [download the saved match](#download-a-saved-match-as-csv).
 A lost POST reply is fine. The GET uses the same owner, key, revision and
 input digest. If the answer is still pending, check the worker terminal
 before doing anything else.
@@ -735,6 +738,48 @@ clock. This exercises the ASGI app without a browser or a listening server.
 uv run --locked --group demo python -B test_report_events.py
 ```
 
+### Download a saved match as CSV
+
+After a lost 202 reply, [read the original receipt](#check-the-original-receipt)
+and stop. After success you can ask a coding agent for the file.
+
+> Download my completed March match to a new private CSV beside the queue.
+> Use the original project and REPORT_DB. Only read the saved result.
+> Stop if anything is missing or the file already exists.
+
+In the [local demo](#keep-your-own-queue), restore the original `REPORT_DB`
+in this shell. With permission to save the file, run this at the project root.
+
+```sh
+uv run --locked --group demo python -B demo.py receipt march \
+  --save-csv "${REPORT_DB:?Restore the original REPORT_DB}.march.csv"
+```
+
+Open the file only after the command confirms the save. Expect
+`payment_cents,matched,minimum_invoices` and `125,yes,2`. A payment with
+no exact match has `no` and an empty count. A pending report leaves no file.
+This GET runs in process. It never approves a request or starts a worker.
+
+For your app, reuse [the authenticated payment lookup](#stream-a-saved-report-with-fastapi)
+and the original [report handoff](#already-have-the-invoices-on-your-server).
+Add a GET for the signed-in owner. Keep the invoice list on the server.
+
+```python
+from fastapi import Depends, Response
+from report_csv import CSV_RESPONSES, report_csv
+
+
+@app.get("/payments/{key}/report.csv", response_class=Response, responses=CSV_RESPONSES)
+def download_report(record=Depends(payment)):
+    return report_csv(reports, *record)
+```
+
+[The route](report_csv.py) checks the original owner, key, revision and
+batch on every GET. Offer a download only on 200 with `text/csv`. A 202
+returns pending JSON. On 404 or 409 check the original account and
+payment instead of posting again. The app formats the saved answer on
+each read. Keep the downloaded copy if you need those exact bytes later.
+
 ### Download an invoice report as a PDF
 
 The app can stop as soon as the payment is saved. Run the calculation,
@@ -782,7 +827,8 @@ Use [Copier](https://copier.readthedocs.io/en/stable/generating/) if you
 want to bring later changes into your own project. Review a [commit](https://github.com/primitivesystemsdev/fastapi-background-worker/commits/main)
 that includes `copier.yml`. For a new project that will
 [compare saved totals](#compare-a-completed-report-with-a-typescript-port),
-check that the same commit includes `save_comparison.py`.
+check that the same commit includes `save_comparison.py`. For CSV downloads,
+check for `report_csv.py` and `--save-csv` in `demo.py`.
 Set `WORKER_SHA` to that starter commit’s full 40-character SHA.
 With Git and Copier (tested with 9.19.2), run this in Bash or Zsh outside
 existing projects.
