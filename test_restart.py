@@ -95,7 +95,7 @@ class RestartTest(unittest.TestCase):
                 self.assertIn(error, result.stderr)
                 return
             self.assertEqual(result.returncode, 0, result.stderr)
-            if project == root and not {"--save-receipt", "--save-csv"}.intersection(args):
+            if project == root and not {"--save-receipt", "--save-csv", "--check-csv"}.intersection(args):
                 print(result.stdout.strip(), flush=True)
             return result.stdout.splitlines()
 
@@ -107,6 +107,9 @@ class RestartTest(unittest.TestCase):
         export = ("--save-receipt", str(saved))
         csv = Path(directory) / "invoice match.csv"
         download = ("--save-csv", str(csv))
+        check = ("--check-csv", str(csv))
+        for action in ("approve", "finish"):
+            invoke("-B", "demo.py", action, "march", *check, error="GET only")
         before = Path(database).read_bytes()
         invoke("-B", "demo.py", "approve", "march", *download, error="GET only")
         invoke("-B", "demo.py", "approve", "march", *export, error="GET only")
@@ -118,6 +121,7 @@ class RestartTest(unittest.TestCase):
 
         invoke("-B", "demo.py", "finish", "march", *download, error="GET only")
         invoke("-B", "demo.py", "receipt", "march", *download, error="pending. No file saved")
+        invoke("-B", "demo.py", "receipt", "march", *check, error="pending")
         self.assertFalse(csv.exists())
         invoke("-B", "demo.py", "receipt", "march", *export, error="pending. No file saved")
         self.assertFalse(saved.exists())
@@ -146,10 +150,22 @@ class RestartTest(unittest.TestCase):
         for project in (root, edited):
             self.assertEqual(invoke("-B", "demo.py", "receipt", "march", project=project), expected)
         before = Path(database).read_bytes()
+        invoke("-B", "demo.py", "receipt", "march", *check, error="original path")
+        self.assertFalse(csv.exists())
         invoke("-B", "demo.py", "receipt", "march", *download)
         self.assertEqual(csv.read_bytes(), b"payment_cents,matched,minimum_invoices\r\n125,yes,2\r\n")
         if os.name == "posix":
             self.assertEqual(csv.stat().st_mode & 0o077, 0)
+        # The save reply was lost. A successful GET alone cannot verify the file.
+        original = csv.read_bytes()
+        digest = hashlib.sha256(original).hexdigest()
+        self.assertEqual(invoke("-B", "demo.py", "receipt", "march", *check),
+                         [f"Verified CSV: {len(original)} bytes, SHA-256 {digest}"])
+        self.assertEqual(csv.read_bytes(), original)
+        changed = original.replace(b"125", b"126")
+        csv.write_bytes(changed)
+        invoke("-B", "demo.py", "receipt", "march", *check, error="CSV differs")
+        self.assertEqual(csv.read_bytes(), changed)
         csv.write_bytes(b"keep this file")
         invoke("-B", "demo.py", "receipt", "march", *download, error="File already exists")
         self.assertEqual(csv.read_bytes(), b"keep this file")

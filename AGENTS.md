@@ -6,6 +6,9 @@
   GET the original path as the same signed-in owner. Check `id`, `revision`
   and `inputSha256` against the approval. Stop after the read, even if the
   receipt is missing. Never approve again to recover a reply.
+- **Lost a CSV save reply?** With the original queue, key and file, use
+  [`receipt` with `--check-csv`](README.md#download-a-saved-match-as-csv).
+  Only `Verified CSV` confirms a match. Never overwrite the file.
 - With separate permission to finish one pending demo report and no active
   worker, use `demo.py finish march` or `demo.py finish april` for the original
   key. Read the receipt again. Keep real app approvals outside this demo.
