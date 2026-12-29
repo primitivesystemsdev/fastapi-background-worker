@@ -12,7 +12,11 @@
 - For a new app on separate hosts sharing a PostgreSQL primary, use the
   [separate invoice example](README.md#use-postgresql-on-separate-hosts).
   Keep existing queues and receipts in their original project.
-- For a new trial, with permission to download missing dependencies, run
+- For a fresh queue-only trial with Python 3.11+ and SQLite, run
+  `python3 -EBS test_restart.py QueueRestartTest`. It stops two synthetic
+  submitters on opposite sides of the commit. Expect no receipt before
+  commit and a recoverable two-invoice match after. It skips FastAPI.
+- To check the routes too, with permission to download missing dependencies, run
   `uv run --locked --group demo python -B test_restart.py` from the folder
   containing `demo.py`. It uses temporary SQLite and synthetic inputs. Expect
   `pending`, `succeeded`, two invoices, then no pending work. Setup may download

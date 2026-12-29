@@ -11,6 +11,72 @@ from shutil import copyfile
 from tempfile import TemporaryDirectory
 
 
+def _stop_submitter(database, when):
+    """Child process only. Exit without cleanup or a reply at either side of COMMIT."""
+    from contextlib import contextmanager
+
+    from demo import BATCHES, REVIEWED
+    from report_jobs.jobs import Jobs
+
+    def stop_before_commit(statement):
+        # SQLite traces the statement just before executing it.
+        if statement == "COMMIT":
+            os._exit(71)
+
+    class InterruptedJobs(Jobs):
+        @contextmanager
+        def connect(self, mode="rw"):
+            with super().connect(mode) as db:
+                db.set_trace_callback(stop_before_commit)
+                yield db
+
+    jobs = InterruptedJobs(database) if when == "before" else Jobs(database)
+    if jobs.revision != REVIEWED:
+        raise SystemExit("Restore the reviewed calculation for this trial.")
+    Jobs(database).init()  # Refuses any existing queue.
+    jobs.submit(1, "march", BATCHES["march"])
+    os._exit(72)
+
+
+class QueueRestartTest(unittest.TestCase):
+    """Exercise the queue boundary without HTTP, a listening port or site packages."""
+
+    def test_commit(self):
+        from demo import REVIEWED
+        from report_jobs.jobs import Jobs
+
+        root = Path(__file__).resolve().parent
+        tmp = Path(self.enterContext(TemporaryDirectory())).resolve()
+        child = "import sys, test_restart; test_restart._stop_submitter(*sys.argv[1:])"
+        for when, code in (("before", 71), ("after", 72)):
+            database = tmp / f"{when} commit.sqlite"
+            stopped = subprocess.run(
+                [sys.executable, "-EBS", "-c", child, str(database), when],
+                cwd=root, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(stopped.returncode, code, stopped.stderr)
+            saved = Jobs(database).read(1, "march")
+            if when == "before":
+                self.assertIsNone(saved)
+                print("Stopped before commit: no receipt.", flush=True)
+                continue
+
+            self.assertEqual(saved, {
+                "id": "march", "state": "pending", "revision": REVIEWED,
+                "inputSha256": hashlib.sha256(b'{"invoices":[50,75],"payment":125}').hexdigest(),
+            })
+            print("Stopped after commit: pending.", flush=True)
+            worker = subprocess.run(
+                [sys.executable, "-EBS", "demo.py", "finish", "march"],
+                cwd=root, env={**os.environ, "REPORT_DB": str(database)},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(worker.returncode, 0, worker.stderr)
+            answer = Jobs(database).read(1, "march")
+            self.assertEqual(answer, {**saved, "state": "succeeded", "result": {"minimumInvoices": 2}})
+            print("After worker exit:", json.dumps(answer["result"]), flush=True)
+
+
 class RestartTest(unittest.TestCase):
     def test_lost_reply(self):
         directory = self.enterContext(TemporaryDirectory())
