@@ -10,7 +10,8 @@ one SQLite file on the same machine.
 Keep quick calculations in the request. For a short callback that can be
 lost when the app stops, try [FastAPI BackgroundTasks](https://fastapi.tiangolo.com/tutorial/background-tasks/).
 Choose this worker when you need to pick up a saved job after the app exits.
-[Compare both paths in a simulated stock forecast](https://primitivesystemsdev.github.io/examples/fastapi/).
+[Try a restart with just Python and SQLite](#try-a-restart) or
+[compare both paths in a simulated stock forecast](https://primitivesystemsdev.github.io/examples/fastapi/).
 
 Need the job to finish while this machine is offline? [Compare the saved
 March result with TypeScript](#compare-the-completed-march-match) before considering a hosted run.
@@ -49,8 +50,24 @@ Copier](#start-with-copier). Open a terminal at the project root.
 With Python 3.11+, run `python3 -B demo.py --help` to see which command
 submits a job and which checks a receipt. Help needs no packages or queue.
 
-To try a restart, run this synthetic test with uv. The first run may download
-dependencies. It needs no account, credentials, server or open port.
+**Just the queue.** With Python and SQLite, try two interruptions without
+installing packages or starting FastAPI.
+
+```sh
+python3 -EBS test_restart.py QueueRestartTest
+```
+
+Each trial uses its own temporary queue and ignores `REPORT_DB`. The first
+process exits just before SQLite commits. No receipt exists. The second
+exits just after commit, before sending a reply. Its report is `pending`.
+A separate worker finishes it. The reader gets `{"minimumInvoices": 2}`
+without submitting again.
+
+Moving from `BackgroundTasks`? [Save the request in your handler](#already-have-the-invoices-on-your-server)
+before sending 202. A callback may never run.
+
+**Include the FastAPI routes.** Run the full synthetic restart test with uv.
+The first run may download dependencies. It needs no account or open port.
 
 ```sh
 uv run --locked --group demo python -B test_restart.py
