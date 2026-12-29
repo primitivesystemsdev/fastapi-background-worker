@@ -15,7 +15,20 @@ BATCHES = {
 }
 
 
-async def request(action, key, *, save_receipt=None):
+def save_new(path, data, label):
+    try:
+        with open(path, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
+            file.write(data)
+    except FileExistsError:
+        raise SystemExit(f"File already exists. Choose a new path for the {label}.") from None
+    except OSError:
+        raise SystemExit(f"Could not save the full {label}. Retry the GET with a new path.") from None
+    print(f"Saved the completed {label} to {path}")
+
+
+async def request(action, key, *, save_receipt=None, save_csv=None):
+    if save_csv is not None and action != "receipt":
+        raise SystemExit("--save-csv is for a GET only. Nothing submitted or run.")
     if save_receipt is not None and action != "receipt":
         raise SystemExit("--save-receipt is for a GET only. Nothing submitted.")
     database = Path(os.environ.get("REPORT_DB", ""))
@@ -59,6 +72,17 @@ async def request(action, key, *, save_receipt=None):
 
     app = create_app(database, demo_owner, approved)
     path = f"/reports/{key}"
+    if save_csv is not None:
+        from handoff import ReportHandoff
+        from report_csv import report_csv
+
+        reports = ReportHandoff(database, approved)
+        path = f"/payments/{key}/report.csv"
+
+        @app.get(path)
+        def download():
+            return report_csv(reports, demo_owner(), key, REVIEWED, batch)
+
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo.invalid") as api:
         if action == "approve":
             response = await api.post(path, json=batch)
@@ -68,11 +92,18 @@ async def request(action, key, *, save_receipt=None):
             return
 
         response = await api.get(path)
+        if response.status_code == 202 and save_csv is not None:
+            raise SystemExit(f"GET {path} pending. No file saved. Check this receipt again later.")
         if response.status_code != 200:
             raise SystemExit(
                 f"GET {path} {response.status_code}. Stop and check the original REPORT_DB and ID. "
                 "Do not approve again."
             )
+        if save_csv is not None:
+            if response.headers.get("content-type", "").split(";")[0] != "text/csv":
+                raise SystemExit("Expected a CSV download. No file saved.")
+            save_new(save_csv, response.content, "CSV")
+            return
         receipt = response.json()
         expected = hashlib.sha256(encode(batch).encode()).hexdigest()
         if (receipt["id"], receipt["revision"], receipt["inputSha256"]) != (key, REVIEWED, expected):
@@ -85,14 +116,7 @@ async def request(action, key, *, save_receipt=None):
         if save_receipt is not None:
             if receipt["state"] != "succeeded":
                 raise SystemExit(f"GET {path} pending. No file saved. Check this receipt again later.")
-            try:
-                with open(save_receipt, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as file:
-                    file.write(response.content + b"\n")
-            except FileExistsError:
-                raise SystemExit("File already exists. Choose a new path for the receipt.") from None
-            except OSError:
-                raise SystemExit("Could not save the full receipt. Retry the GET with a new path.") from None
-            print(f"Saved the completed receipt to {save_receipt}")
+            save_new(save_receipt, response.content + b"\n", "receipt")
         print(f"GET {path} {receipt['state']}")
         if receipt["state"] == "succeeded":
             print(json.dumps(receipt["result"], sort_keys=True))
@@ -108,9 +132,14 @@ if __name__ == "__main__":
         help="approve submits (POST). receipt reads (GET). finish runs only that saved demo job.",
     )
     parser.add_argument("key", choices=BATCHES, help="Synthetic invoice batch from demo.py.")
-    parser.add_argument(
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument(
+        "--save-csv", metavar="FILE",
+        help="With receipt only, download the completed match to a new private CSV file.",
+    )
+    output.add_argument(
         "--save-receipt", metavar="FILE",
         help="With receipt only, save the completed GET body to a new private JSON file.",
     )
     args = parser.parse_args()
-    asyncio.run(request(args.action, args.key, save_receipt=args.save_receipt))
+    asyncio.run(request(args.action, args.key, save_receipt=args.save_receipt, save_csv=args.save_csv))
