@@ -15,6 +15,7 @@ _exclude:
   - '!/invoice_tools.py'
   - '!/report_events.py'
   - '!/report_status.py'
+  - '!/save_comparison.py'
   - '!/pyproject.toml'
   - '!/report_jobs/README.md'
   - '!/report_jobs/__init__.py'
@@ -32,6 +33,7 @@ _exclude:
   - '!/run_worker.py'
   - '!/test_restart.py'
   - '!/test_run_worker.py'
+  - '!/test_save_comparison.py'
   - '!/uv.lock'
   - '!/worker.sha256'
 
