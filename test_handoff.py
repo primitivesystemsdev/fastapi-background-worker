@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ from uuid import UUID
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
 from httpx import ASGITransport, AsyncClient
+from pydantic import BaseModel
 
 from demo import REVIEWED
 from handoff import RECEIPT_RESPONSES, SUBMIT_RESPONSES, ReportHandoff
@@ -34,6 +36,39 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             [sys.executable, "-EB", "-c", "from app.handoff import ReportHandoff"],
             cwd=root, check=True, timeout=15,
         )
+
+    def test_custom_snapshot_must_already_be_normalized(self):
+        class Sales(BaseModel):
+            amounts: list[int]
+            fee: int = 0
+
+        path = Path(self.enterContext(TemporaryDirectory())) / "sales.sqlite"
+        Jobs(path).init()
+        batch = {"amounts": [17, 23], "fee": 0}
+        record = (7, "may", Jobs(path).revision, batch)
+
+        def approve(*args):
+            self.assertEqual(args, record)
+            args[-1]["amounts"].clear()  # Cannot change the committed snapshot.
+            return True
+
+        invoices = ReportHandoff(path, approve)
+        with self.assertRaises(HTTPException) as invalid:
+            invoices.submit(*record)
+        self.assertEqual(invalid.exception.status_code, 422)
+        sales = ReportHandoff(path, approve, batch_model=Sales)
+        for changed in ({"amounts": [17, 23]}, {**batch, "fee": False}, {**batch, "extra": 1}):
+            with self.assertRaises(HTTPException) as invalid:
+                sales.submit(*record[:3], changed)
+            self.assertEqual(invalid.exception.status_code, 422)
+        self.assertIsNone(sales.jobs.read(7, "may"))
+        self.assertEqual(sales.submit(*record).status_code, 202)
+        reader = ReportHandoff(path, self.fail, batch_model=Sales)
+        saved = json.loads(reader.receipt(*record).body)
+        self.assertEqual(saved["inputSha256"], hashlib.sha256(encode(batch).encode()).hexdigest())
+        with self.assertRaises(HTTPException) as mismatch:
+            reader.receipt(*record[:3], {**batch, "fee": 1})
+        self.assertEqual(mismatch.exception.status_code, 409)
 
     def test_csv_without_an_exact_match(self):
         path = Path(self.enterContext(TemporaryDirectory())) / "reports.sqlite"
