@@ -35,6 +35,7 @@ _exclude:
   - '!/test_restart.py'
   - '!/test_run_worker.py'
   - '!/test_save_comparison.py'
+  - '!/try_march.py'
   - '!/uv.lock'
   - '!/worker.sha256'
 

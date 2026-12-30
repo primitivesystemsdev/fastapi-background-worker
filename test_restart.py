@@ -200,6 +200,41 @@ class RestartTest(unittest.TestCase):
         self.assertEqual(Path(database).read_bytes(), before)
         self.assertEqual(worker("work"), ["No pending jobs for this calculation revision."])
 
+    def test_keep_march_sample(self):
+        from report_jobs.jobs import Jobs
+
+        root = Path(__file__).resolve().parent
+        folder = Path(self.enterContext(TemporaryDirectory())).resolve() / "march report"
+        env = os.environ.copy()
+        env.pop("REPORT_DB", None)
+
+        def sample(**extra):
+            return subprocess.run(
+                [sys.executable, "-B", "try_march.py", str(folder)],
+                cwd=root, env={**env, **extra}, capture_output=True, text=True, timeout=60,
+            )
+
+        blocked = sample(REPORT_DB=str(folder.parent / "original.sqlite"))
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("REPORT_DB is set", blocked.stderr)
+        self.assertFalse(folder.exists())
+
+        saved = sample()
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        self.assertEqual(saved.stdout.count("POST /reports/march 202"), 1)
+        self.assertIn("GET /reports/march pending", saved.stdout)
+        self.assertIn("Verified CSV", saved.stdout)
+        csv = folder / "jobs.sqlite.march.csv"
+        self.assertEqual(csv.read_bytes(), b"payment_cents,matched,minimum_invoices\r\n125,yes,2\r\n")
+        database = folder / "jobs.sqlite"
+        self.assertEqual(Jobs(database).read(1, "march")["result"], {"minimumInvoices": 2})
+        before = (database.read_bytes(), csv.read_bytes())
+        repeat = sample()
+        self.assertNotEqual(repeat.returncode, 0)
+        self.assertIn("Folder already exists", repeat.stderr)
+        self.assertEqual(repeat.stdout, "")
+        self.assertEqual((database.read_bytes(), csv.read_bytes()), before)
+
     def test_starter_help_without_site_packages(self):
         result = subprocess.run(
             [sys.executable, "-ISB", "demo.py", "--help"],

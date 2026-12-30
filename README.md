@@ -79,7 +79,25 @@ Look for `pending`, then `succeeded` and `{"minimumInvoices": 2}`. The test
 discards the POST response body and exits that process. It checks the receipt
 by GET, runs a separate worker, checks the result and confirms a second worker
 has nothing to do. The temporary queue is removed when the test ends.
-For a match you can reopen later, [keep your own queue](#keep-your-own-queue).
+
+**Keep your first CSV.** In a fresh checkout or Copier project, review
+[the March sample](try_march.py) and [calculation](report_jobs/calculation.py).
+If you approve matching 125 cents against 50 and 75, run this once in
+Bash or Zsh. Use a new folder outside the project with `REPORT_DB` unset.
+
+```sh
+uv run --locked --group demo python -B try_march.py "$HOME/march-report"
+```
+
+The submitter exits before a separate worker finishes the report.
+Look for `Verified CSV`, then open `$HOME/march-report/jobs.sqlite.march.csv`.
+The row `125,yes,2` means both invoices are needed. The queue stays beside it.
+
+Already started or lost a reply? Keep the folder. For this sample, set
+`export REPORT_DB="$HOME/march-report/jobs.sqlite"` and
+[check the receipt](#check-the-original-receipt). Stop after the read.
+For an uncertain file save, [check the original CSV](#download-a-saved-match-as-csv).
+To approve each step separately on a new queue, [use the manual setup](#keep-your-own-queue).
 
 **Using PyCharm 2026.3?** Open the starter as a new project outside other
 workspaces. In its terminal run `uv sync --locked --group demo`, then select
