@@ -116,11 +116,19 @@ class RestartTest(unittest.TestCase):
         invoke("-B", "demo.py", "approve", "march", *export, error="GET only")
         self.assertEqual(Path(database).read_bytes(), before)
         self.assertFalse(saved.exists())
+        if os.name == "posix":
+            # Restoring a queue can leave group access that the worker refuses.
+            path = Path(database)
+            path.chmod(0o640)
+            invoke("-B", "demo.py", "approve", "march", error="No POST sent. Other users")
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+            path.chmod(0o600)
         self.assertEqual(invoke("-B", "demo.py", "approve", "march"),
                          ["POST /reports/march 202 (reply body discarded)"])
         # A new shell can point at an existing file that isn't the original queue.
         empty = Path(directory) / "empty.sqlite"
-        empty.touch()
+        empty.touch(mode=0o600)
         invoke("-B", "demo.py", "receipt", "march", queue=str(empty),
                error="GET /reports/march 503. Stop and check the original REPORT_DB")
         invoke("-B", "demo.py", "approve", "april", queue=str(empty),

@@ -106,6 +106,13 @@ async def request(action, key, *, save_receipt=None, save_csv=None, check_csv=No
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://demo.invalid") as api:
         if action == "approve":
+            # An otherwise writable restored file may be refused by finish.
+            from run_worker import QueueError, private_file
+
+            try:
+                private_file(database)
+            except QueueError as error:
+                raise SystemExit(f"No POST sent. {error}") from None
             response = await api.post(path, json=batch)
             if response.status_code == 503:
                 raise SystemExit(
