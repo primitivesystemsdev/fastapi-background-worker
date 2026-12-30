@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
 from httpx import ASGITransport, AsyncClient
 
 from demo import REVIEWED
-from handoff import ReportHandoff
+from handoff import RECEIPT_RESPONSES, SUBMIT_RESPONSES, ReportHandoff
 from report_csv import CSV_RESPONSES, report_csv
 from report_jobs.jobs import Jobs, encode
 
@@ -83,13 +83,13 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
                 if cache_down:
                     raise RuntimeError("Cache offline")
 
-            @app.post("/api/payments/{key}/match")
+            @app.post("/api/payments/{key}/match", responses=SUBMIT_RESPONSES)
             def queue(tasks: BackgroundTasks, record=Depends(payment)):
                 response = reports.submit(*record)
                 tasks.add_task(refresh_cache, record[0], record[1])
                 return response
 
-            @app.get("/api/payments/{key}/match")
+            @app.get("/api/payments/{key}/match", responses=RECEIPT_RESPONSES)
             def read(record=Depends(payment)):
                 return reports.receipt(*record)
 
@@ -104,7 +104,20 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
             responses = endpoint["get"]["responses"]
             self.assertEqual(list(responses["200"]["content"]), ["text/csv"])
             self.assertEqual(list(responses["202"]["content"]), ["application/json"])
-            self.assertNotIn("requestBody", paths["/api/payments/{key}/match"]["post"])
+            match = paths["/api/payments/{key}/match"]
+            self.assertNotIn("requestBody", match["post"])
+            submit = match["post"]["responses"]
+            read = match["get"]["responses"]
+            for contract in (submit, read):
+                self.assertLessEqual({"403", "404", "409", "503"}, contract.keys())
+
+            def schema(response):
+                return response["content"]["application/json"]["schema"]
+
+            pending, done = schema(submit["202"]), schema(submit["200"])
+            self.assertTrue(pending["$ref"].endswith("/Pending"))
+            self.assertTrue(done["$ref"].endswith("/Succeeded"))
+            self.assertCountEqual(schema(read["200"])["anyOf"], [pending, done])
             # Observe the response already sent before the simulated callback failure.
             transport = ASGITransport(app=app, raise_app_exceptions=not cache_down)
             return AsyncClient(transport=transport, base_url="http://test")

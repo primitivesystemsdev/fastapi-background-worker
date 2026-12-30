@@ -9,13 +9,32 @@ from pydantic import TypeAdapter
 
 if __spec__ is not None and __spec__.parent:
     from .report_jobs.jobs import Conflict, Jobs, encode, owner_key
-    from .report_jobs.routes import Batch, Key
+    from .report_jobs.routes import Batch, Key, Pending, Succeeded
 else:
     from report_jobs.jobs import Conflict, Jobs, encode, owner_key
-    from report_jobs.routes import Batch, Key
+    from report_jobs.routes import Batch, Key, Pending, Succeeded
 
 _KEY = TypeAdapter(Key)
 _PRIVATE = {"Cache-Control": "no-store"}
+
+
+# FastAPI cannot infer receipt models from a returned JSONResponse. Describe the
+# receipts on the host's existing routes without adding a request body.
+SUBMIT_RESPONSES = {
+    200: {"model": Succeeded, "description": "Previously completed"},
+    202: {"model": Pending, "description": "Saved. Read the same ID for the result."},
+    403: {"description": "Access or approval required"},
+    404: {"description": "Payment unavailable"},
+    409: {"description": "ID already used for other work"},
+    503: {"description": "Save unconfirmed. Read the original receipt before retrying."},
+}
+RECEIPT_RESPONSES = {
+    200: {"model": Pending | Succeeded},
+    403: {"description": "Access required"},
+    404: {"description": "Payment or receipt unavailable"},
+    409: {"description": "Receipt does not match the saved request"},
+    503: {"description": "Check the original queue"},
+}
 
 
 def _validate(owner, key, batch):
