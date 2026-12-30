@@ -20,7 +20,8 @@ sends a stock count, seed and trial count to a different TypeScript job.
 
 Have a Python function? [Try your own total with Copier](#try-your-own-total-with-copier).
 
-Already have a FastAPI app? [Run a report with your own request model](#add-report-routes-without-a-checkout)
+Already have a FastAPI app? [Use your request model in this starter](report_jobs/README.md#adapt-the-calculation),
+[generate a router without a checkout](#add-report-routes-without-a-checkout)
 or [keep your existing payment handlers](#already-have-the-invoices-on-your-server).
 [Check a TypeScript port against your saved totals](#compare-a-completed-report-with-a-typescript-port).
 
@@ -294,8 +295,9 @@ a concurrent file swap.
 - [demo.py](demo.py) uses HTTPX in process. It assumes one fictional owner
   and grants approval only during the explicit local POST. Keep that policy
   out of a real server. HTTPX belongs to the `demo` dependency group.
-- Change the [input model](report_jobs/routes.py) and pure calculation
-  together. By default the worker picks the oldest pending job for its revision.
+- Pair [your request model](report_jobs/README.md#adapt-the-calculation)
+  with its pure calculation. By default the worker picks the oldest pending
+  job for its revision.
   Keep one worker, one private persistent disk and the original code for
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
@@ -352,17 +354,19 @@ run only the last Python command from the printed directory. The files
 stay there. The original invoice package and `REPORT_DB` are untouched.
 
 `Jobs.submit` assumes the app already validated and approved the batch.
-For the [router below](#add-report-routes-without-a-checkout), test the generated
-package first. Then replace its `calculation.py` with your version, mount
-`batch_model=Sales` and start with a new queue.
+To try the [sales router](report_jobs/README.md#adapt-the-calculation)
+from the original starter root, run
+`uv run --locked --group demo python -B -m unittest report_jobs.test_jobs.ReportsTest.test_custom_report`.
+This may download dependencies. It checks a lost 202 and a separate
+worker in a temporary copy. Keep the queue-only trial above separate.
 
 ### Add report routes without a checkout
 
 For a **new** queue on one machine, try a sales total before editing your
 app. The generator copies just `report_jobs/`.
 
-This starter's bundled router and wheels through 0.0.7 lack both
-`batch_model` and `Jobs.work_approved`.
+This starter's router supports `batch_model` but its queue lacks
+`Jobs.work_approved`. Wheels through 0.0.7 lack both.
 [Wheel 0.0.8](https://github.com/primitivesystemsdev/fastapi-background-worker/blob/92a86a35bb904be774c8a0673e15d91d4fb309ba/README.md#add-report-routes-without-a-checkout)
 supports `batch_model` only. Keep existing projects and queues with their
 original code. Generate a separate copy for this exercise.
