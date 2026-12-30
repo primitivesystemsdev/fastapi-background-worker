@@ -421,6 +421,9 @@ again as the same owner. Never submit again to recover the result.
 
 ### Keep an existing sales endpoint
 
+Using FastCRUD? [Read one shop’s paid orders across two pages](https://github.com/primitivesystemsdev/examples/tree/b7f6a1e494c5a3fa4663392fbcc7060cc2015c46/python/fastcrud_sales)
+and check that a later edit leaves the saved total unchanged.
+
 Already store the approved amounts? Keep the handler and its sign-in checks.
 For a new worker, [check your own calculation with wheel 0.0.11](https://github.com/primitivesystemsdev/examples/blob/032ac0368cf8f41e84892a0d8743cd1592fff328/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
 in a separate directory. After the sales check passes, keep `sales.py`,
