@@ -18,6 +18,8 @@ March result with TypeScript](#compare-the-completed-march-match) before conside
 The Python invoice worker stays local. The [separate Primitive stock forecast](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project)
 sends a stock count, seed and trial count to a different TypeScript job.
 
+Have a Python function? [Try your own total with Copier](#try-your-own-total-with-copier).
+
 Already have a FastAPI app? [Run a report with your own request model](#add-report-routes-without-a-checkout)
 or [keep your existing payment handlers](#already-have-the-invoices-on-your-server).
 [Check a TypeScript port against your saved totals](#compare-a-completed-report-with-a-typescript-port).
@@ -116,6 +118,12 @@ run this once.
 ```sh
 uv run --locked --group demo python -B demo.py approve march
 ```
+
+If the demo prints `No POST sent`, this attempt stopped before approval.
+Check the original queue path and file permissions. A restored file can
+be readable by other users even if SQLite can open it. The demo leaves
+the file unchanged. If an earlier reply went missing, check the receipt
+below before doing anything else.
 
 ### Check the original receipt
 
@@ -274,24 +282,82 @@ a concurrent file swap.
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
 
+### Try your own total with Copier
+
+From a reviewed starter checkout or Copier project, run this in Bash or
+Zsh with Python 3.11+ and SQLite. Replace `total` below with your own
+self-contained, repeatable function using only the standard library.
+Use synthetic inputs. This tries the queue directly, without FastAPI or
+another download.
+
+```sh
+(
+  set -eu
+  trial=$(mktemp -d "$HOME/sales-worker.XXXXXX")
+  printf 'Private trial: %s\n' "$trial"
+  mkdir "$trial/report_jobs"
+  cp LICENSE "$trial/"
+  cp report_jobs/{__init__.py,__main__.py,jobs.py} "$trial/report_jobs/"
+  cd "$trial"
+  cat > report_jobs/calculation.py <<'PY'
+def total(amounts):
+    return sum(amounts)
+
+def calculate(batch):
+    return {"total": total(batch["amounts"])}
+PY
+  python3 -EBS - <<'PY'
+from pathlib import Path
+from report_jobs.jobs import Jobs
+
+jobs = Jobs(Path.cwd() / "sales.sqlite")
+jobs.init()
+print(jobs.submit(7, "may", {"amounts": [17, 23]})["state"])
+PY
+  python3 -EBS -m report_jobs work "$PWD/sales.sqlite"
+  python3 -EBS - <<'PY'
+from pathlib import Path
+from report_jobs.jobs import Jobs
+
+jobs = Jobs(Path.cwd() / "sales.sqlite")
+assert jobs.read(8, "may") is None
+receipt = jobs.read(7, "may")
+assert receipt["revision"] == jobs.revision
+print(receipt["state"], receipt["result"])
+PY
+)
+```
+
+With the sample, expect `pending`, `Saved a result.` and
+`succeeded {'total': 40}`. Each step uses a fresh process. To check again,
+run only the last Python command from the printed directory. The files
+stay there. The original invoice package and `REPORT_DB` are untouched.
+
+`Jobs.submit` assumes the app already validated and approved the batch.
+For the [router below](#add-report-routes-without-a-checkout), test the generated
+package first. Then replace its `calculation.py` with your version, mount
+`batch_model=Sales` and start with a new queue.
+
 ### Add report routes without a checkout
 
 For a **new** queue on one machine, try a sales total before editing your
 app. The generator copies just `report_jobs/`.
 
-This starter's bundled router and wheels through 0.0.7 lack `batch_model`.
-Keep existing projects and queues in place. Generate a separate copy below
-and compare `report_jobs/routes.py` before adapting an older app.
+This starter's bundled router and wheels through 0.0.7 lack both
+`batch_model` and `Jobs.work_approved`.
+[Wheel 0.0.8](https://github.com/primitivesystemsdev/fastapi-background-worker/blob/92a86a35bb904be774c8a0673e15d91d4fb309ba/README.md#add-report-routes-without-a-checkout)
+supports `batch_model` only. Keep existing projects and queues with their
+original code. Generate a separate copy for this exercise.
 
-Review the [generator](https://github.com/primitivesystemsdev/examples/blob/d1a486ff4c4e955f81c1fcbdf9e9263d24f50a3a/python/first_worker/scaffold.py)
-and save the [0.0.8 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-d1a486ff/primitive_fastapi_forecast_demo-0.0.8-py3-none-any.whl)
+Review the [generator](https://github.com/primitivesystemsdev/examples/blob/dda84d396db470d98535420c7660cadd59888095/python/first_worker/scaffold.py)
+and save the [0.0.9 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-dda84d39/primitive_fastapi_forecast_demo-0.0.9-py3-none-any.whl)
 in a new private folder outside your app. Use Bash or Zsh, `shasum` and
 Python 3.11+ with SQLite, FastAPI, Pydantic 2 and HTTPX for the test.
 Run this in that folder. It leaves your app and its dependencies alone.
 
 ```sh
-wheel=primitive_fastapi_forecast_demo-0.0.8-py3-none-any.whl
-printf '%s  %s\n' 'fc087366bebf9ab1f2aa4a84e2b3598abc494686d749ad2c0325388b59efc5b0' "$wheel" |
+wheel=primitive_fastapi_forecast_demo-0.0.9-py3-none-any.whl
+printf '%s  %s\n' 'ef20c40d1915a79ab63ad71df936b08eede47fc42442bbebcb63c66ddafc4e33' "$wheel" |
   shasum -a 256 -c - &&
   env -u PYTHONHOME PYTHONPATH="./$wheel" python3 -BPS -c 'from first_worker.scaffold import main; main()' report_jobs --app-jobs &&
   python3 -EB -m unittest -v \
@@ -299,51 +365,41 @@ printf '%s  %s\n' 'fc087366bebf9ab1f2aa4a84e2b3598abc494686d749ad2c0325388b59efc
     report_jobs.test_jobs.ReportsTest.test_pickup_by_owner_and_request_preserves_fifo
 ```
 
-Expect two passing tests. The first submits `{"amounts":[17,23]}`, runs a
-separate worker and checks `{"total":40}` from a fresh app. The second
-finishes one owner's report first and checks that ordinary pickup still
-takes the oldest pending job. Both use temporary SQLite files.
-If a test dependency is missing after generation, activate your test
-environment and rerun just the `python3 -EB -m unittest` command with both
-test names.
+Expect two passing tests. The first ignores the POST reply and checks
+`{"total":40}` for owner 7 from a fresh app. Owner 8’s earlier `may` report
+stays pending until ordinary pickup. The second checks queue order.
+Both use temporary SQLite files. If a dependency is missing after
+generation, activate your test environment and rerun just the
+`python3 -EB -m unittest` command with both test names.
 
 Check that `report_jobs` is unused in your app and environment. Copy just
 that folder, including its license, into your app's import root. Open
 **Connect your existing app** in the generated `report_jobs/README.md` to
 wire authentication, server-side approval and a private queue. To
-[try the sales example](https://github.com/primitivesystemsdev/examples/blob/d1a486ff4c4e955f81c1fcbdf9e9263d24f50a3a/python/first_worker/app_jobs/README.md#adapt-the-calculation),
+[try the sales example](https://github.com/primitivesystemsdev/examples/blob/dda84d396db470d98535420c7660cadd59888095/python/first_worker/app_jobs/README.md#adapt-the-calculation),
 pass `batch_model=Sales` to `reports` and wrap your function in
 `calculation.py`. Approve the validated `model_dump()` including defaults.
 
-**Permission to finish only one report?** The `report_jobs work` command
-can take another owner's job. In a separate trusted process with no other
-worker running, use the original approved snapshot from your server
-and the same absolute `REPORT_DB` path as the app.
+**Lost a reply?** GET the original URL as the same owner and stop. Match
+the ID, revision and input digest to the original server-side approval.
+
+**Separate permission to finish just that pending report?** Stop other
+workers. The ordinary `work` command can take another owner’s job.
+In a separate process with the same private absolute database path,
+[pass the original approval](https://github.com/primitivesystemsdev/examples/blob/dda84d396db470d98535420c7660cadd59888095/python/first_worker/app_jobs/README.md#finish-just-this-owners-report)
+to the 0.0.9 worker. Use the typed owner, key, revision and ordered,
+validated batch from the server. Never rebuild them from the queue or browser.
 
 ```python
-import hashlib
-from report_jobs.jobs import Jobs, encode
+from report_jobs.jobs import Jobs
 
 def finish_one(database, owner, key, revision, batch):
-    jobs = Jobs(database)
-    expected = {
-        "id": key, "revision": revision, "state": "pending",
-        "inputSha256": hashlib.sha256(encode(batch).encode()).hexdigest(),
-    }
-    if jobs.revision != revision or jobs.read(owner, key) != expected:
-        raise ValueError("Check the original receipt, queue and release.")
-    if not jobs.work_request(owner, key):
-        raise RuntimeError("No pickup. Check the original receipt.")
+    return Jobs(database).work_approved(owner, key, revision, batch)
 ```
 
-After a lost reply, GET the original URL as the same owner and stop there.
-Only run `finish_one` with separate permission. Check the receipt again
-after pickup or any error. Never submit again to recover the result.
-
-To try this in your private test folder, save `first_post.py` from the
-[lost 202 exercise](https://github.com/primitivesystemsdev/sqlite-report-worker/tree/da80b866355102c54f43cc3082577550f98e4d74/fastapi-app)
-beside `report_jobs/` and run `python3 -B first_post.py`. It uses a temporary
-queue and leaves the other customer's earlier report pending.
+`True` means saved. `False` means already saved. On conflict or error,
+stop and check the original approval, queue and code. Read the receipt
+again as the same owner. Never submit again to recover the result.
 
 ### Compare a completed report with a TypeScript port
 
@@ -363,7 +419,7 @@ In the starter checkout or a Copier project, test the export with
 `uv run --locked --group demo python -B test_save_comparison.py`.
 The test removes its temporary queue and files. It may download dependencies.
 
-The 0.0.8 `--app-jobs` command above creates only `report_jobs/`. Copy
+The `--app-jobs` command above creates only `report_jobs/`. Copy
 [save_comparison.py](save_comparison.py) from the starter into your app
 beside `report_jobs/`.
 In a trusted local script, check the session's access and load the approval
