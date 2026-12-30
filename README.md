@@ -494,23 +494,30 @@ original approved revision and ordered batch with that snapshot. Keep
 
 ```python
 from fastapi import Depends
-from handoff import ReportHandoff
+from handoff import RECEIPT_RESPONSES, SUBMIT_RESPONSES, ReportHandoff
 from report_jobs.routes import Key
 
 reports = ReportHandoff(database, approved)
 
 
 # Your existing POST handler
+@app.post("/payments/{key}/match", responses=SUBMIT_RESPONSES)
 def request_match(key: Key, owner=Depends(current_owner)):
     row = payments.for_owner(owner, key)
     return reports.submit(owner, key, row.revision, row.batch)
 
 
 # Your existing GET handler
+@app.get("/payments/{key}/match", responses=RECEIPT_RESPONSES)
 def read_match(key: Key, owner=Depends(current_owner)):
     row = payments.for_owner(owner, key)
     return reports.receipt(owner, key, row.revision, row.batch)
 ```
+
+Keep your existing URLs and add `responses` to their decorators. Clients
+using `openapi.json` can now distinguish a 202 pending POST from a 200
+completed replay. GET returns 200 for both states. Read `state` before
+using `result`.
 
 **Already using `BackgroundTasks`?** Remove the slow calculation from the
 callback list, but keep short work like refreshing your app's cache. Replace
@@ -521,6 +528,7 @@ to lose or repeat. A successful POST replay runs it again.
 from fastapi import BackgroundTasks
 
 
+@app.post("/payments/{key}/match", responses=SUBMIT_RESPONSES)
 def request_match(key: Key, tasks: BackgroundTasks, owner=Depends(current_owner)):
     row = payments.for_owner(owner, key)
     response = reports.submit(owner, key, row.revision, row.batch)
@@ -534,7 +542,7 @@ sends 202. If you schedule the save with `add_task`, an earlier callback
 
 If you use [FastAPI’s multi-file layout](https://fastapi.tiangolo.com/tutorial/bigger-applications/),
 copy `handoff.py` and `report_jobs/` together into `app/` and retain the license.
-Use `from app.handoff import ReportHandoff` and
+Import the two response maps and `ReportHandoff` from `app.handoff` and
 `from app.report_jobs.routes import Key` above. Run the
 [queue commands](report_jobs/README.md#connect-your-existing-app) from
 inside `app/` so the worker can start without importing your web app.

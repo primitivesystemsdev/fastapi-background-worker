@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from fastapi import Depends, FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 
-from handoff import ReportHandoff
+from handoff import RECEIPT_RESPONSES, SUBMIT_RESPONSES, ReportHandoff
 from report_jobs.jobs import Jobs, encode
 from report_jobs.routes import Key
 
@@ -56,7 +56,7 @@ def payment_app(open_payments, queue, current_owner):
                 raise HTTPException(404)
         return owner, key, revision, json.loads(payload)
 
-    @app.post("/payments/{key}/match")
+    @app.post("/payments/{key}/match", responses=SUBMIT_RESPONSES)
     def request_match(key: Key, owner=Depends(current_owner)):
         try:
             saved = snapshot(owner, key, request=True)
@@ -66,7 +66,7 @@ def payment_app(open_payments, queue, current_owner):
         except sqlite3.Error:
             raise HTTPException(503, "Payment database unavailable.") from None
 
-    @app.get("/payments/{key}/match")
+    @app.get("/payments/{key}/match", responses=RECEIPT_RESPONSES)
     def read_match(key: Key, owner=Depends(current_owner)):
         try:
             return reports.receipt(*snapshot(owner, key))
