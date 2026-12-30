@@ -19,11 +19,12 @@ uv run --isolated --no-project --with fastapi==0.168.3 --with httpx==0.29.0 \
   python -EB -m unittest -v report_jobs.test_jobs
 ```
 
-Expect five passing tests. One submits different batches for two
+Expect six passing tests. One submits different batches for two
 synthetic owners (`1` and `UUID(int=1)`) using the same request ID.
 It drops the approval grants and reads the results after two separate
-worker processes finish. The others check request pickup and that
-replacement code, even with only new line endings, leaves old work
+worker processes finish. Another runs a sales report from a temporary copy.
+The others check request pickup and verify that replacement code, even
+with only new line endings, leaves old work
 pending and reports it. None opens a port or uses a real account.
 
 ## Connect your existing app
@@ -155,9 +156,45 @@ newer work from its own reviewed release.
 
 ## Adapt the calculation
 
-Change the bounded `Batch` model in `routes.py` and the self-contained pure
-function in `calculation.py` together. Return a nonempty JSON object.
-Each encoded input and output must fit in 64 KiB. The example accepts up
+Have a request model already? Keep it in your app. Use the same owner
+and approval dependencies as above. Pass the Pydantic class when mounting
+the router. Leave out `batch_model` for invoices.
+
+```python
+import os
+from pydantic import BaseModel, ConfigDict, Field
+from report_jobs.routes import reports
+
+
+class Sales(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    amounts: list[int] = Field(min_length=1, max_length=100)
+    fee: int = 0
+
+
+app.include_router(
+    reports(os.environ["REPORT_DB"], current_owner, approved, batch_model=Sales),
+    prefix="/api",
+)
+```
+
+Use this **instead of** the earlier mount. For a new sales queue, replace
+`calculation.py` in a separate copy before starting the API or worker.
+
+```python
+def calculate(batch):
+    return {"total": sum(batch["amounts"]) - batch["fee"]}
+```
+
+For example, the POST body `{"amounts":[17,23]}` becomes
+`{"amounts":[17,23],"fee":0}`. Approve that validated `model_dump()`
+with the original owner, key and new revision. Keep defaults deterministic
+so the same request gives the same input digest. Follow the same save,
+GET and pickup steps above with `/api/reports/may`. Expect `{"total":40}`.
+Keep the invoice demo and its queue on the original code.
+
+Return a nonempty JSON object. Each encoded input and output must fit
+in 64 KiB. The default invoice model accepts up
 to 100 invoices and amounts up to 250,000 cents. No exact match returns
 `{"minimumInvoices":null}`. The worker command uses `-S`, which skips
 site-packages. Keep this example self-contained with the standard library.

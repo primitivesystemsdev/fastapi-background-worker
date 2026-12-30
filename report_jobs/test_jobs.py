@@ -8,13 +8,15 @@ import subprocess
 import sys
 import unittest
 from contextlib import contextmanager
+from importlib import import_module
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 from unittest.mock import MagicMock, call, patch
 from uuid import UUID
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from pydantic import BaseModel, ConfigDict, Field
 
 from .jobs import Jobs, encode
 from .routes import reports
@@ -160,6 +162,72 @@ class ReportsTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(jobs.work_one())
             self.assertEqual(jobs.read(other, "march")["state"], "succeeded")
             self.assertEqual(jobs.read(1, "april"), second)
+
+    async def test_custom_report(self):
+        class Sales(BaseModel):
+            model_config = ConfigDict(strict=True, extra="forbid")
+            amounts: list[int] = Field(min_length=1, max_length=100)
+            fee: int = 0
+
+        # Use a real adapted worker without changing the invoice package.
+        tmp = self.enterContext(TemporaryDirectory())
+        package = Path(mkdtemp(prefix="_sales_", dir=tmp))
+        for name in ("__init__.py", "__main__.py", "jobs.py", "routes.py"):
+            shutil.copyfile(Path(__file__).with_name(name), package / name)
+        (package / "calculation.py").write_text(
+            'def calculate(batch): return {"total": sum(batch["amounts"]) - batch["fee"]}\n'
+        )
+        with patch.dict(sys.modules), patch.object(sys, "path", [tmp, *sys.path]):
+            sales = import_module(f"{package.name}.routes")
+
+        path = Path(tmp) / "sales.sqlite"
+        jobs = sales.Jobs(path)
+        jobs.init()
+        body = {"amounts": [17, 23]}
+        snapshot = {**body, "fee": 0}
+
+        def approved(owner, key, revision, batch):
+            self.assertEqual((owner, key, revision, batch), (7, "may", jobs.revision, snapshot))
+            batch["amounts"].clear()  # Must not change the queued input.
+            return True
+
+        def client(owner, policy=self.fail):
+            app = FastAPI()
+            app.include_router(
+                sales.reports(path, lambda: owner, policy, batch_model=Sales), prefix="/api",
+            )
+            spec = app.openapi()
+            post = spec["paths"]["/api/reports/{key}"]["post"]
+            schema = post["requestBody"]["content"]["application/json"]["schema"]
+            model = spec["components"]["schemas"][schema["$ref"].split("/")[-1]]
+            self.assertEqual(set(model["properties"]), {"amounts", "fee"})
+            return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+        url = "/api/reports/may"
+        async with client(7, lambda *args: False) as api:
+            self.assertEqual((await api.post(url, json=body)).status_code, 403)
+            self.assertEqual((await api.get(url)).status_code, 404)
+        async with client(7, approved) as api:
+            for invalid in (["17", 23], [10**700] * 100):
+                self.assertEqual((await api.post(url, json={"amounts": invalid})).status_code, 422)
+            self.assertEqual((await api.post(url, json=body)).status_code, 202)
+        # Discard the reply. No approval or second POST on recovery.
+        async with client(8) as api:
+            self.assertEqual((await api.get(url)).status_code, 404)
+        async with client(7) as api:
+            pending = (await api.get(url)).json()
+            self.assertEqual(pending, {
+                "id": "may", "state": "pending", "revision": jobs.revision,
+                "inputSha256": hashlib.sha256(encode(snapshot).encode()).hexdigest(),
+            })
+        await asyncio.to_thread(
+            subprocess.run, [sys.executable, "-EBS", "-m", package.name, "work", str(path)],
+            cwd=tmp, check=True, timeout=15,
+        )
+        async with client(7) as api:
+            self.assertEqual((await api.get(url)).json(), {
+                **pending, "state": "succeeded", "result": {"total": 40},
+            })
 
     async def test_handoff(self):
         with TemporaryDirectory() as tmp:
