@@ -24,6 +24,9 @@
   containing `demo.py`. It uses temporary SQLite and synthetic inputs. Expect
   `pending`, `succeeded`, two invoices, then no pending work. Setup may download
   packages. No account, listener or real data is needed.
+- **Bringing your own calculation?** [Try a total without FastAPI](README.md#try-your-own-total-with-copier)
+  or [check your request model through FastAPI](#check-a-new-calculation).
+  Keep existing queues on their original code.
 - Edit `app.py` for app wiring, `report_jobs/routes.py` for validated inputs
   and `report_jobs/calculation.py` for the pure function. Keep the function
   self-contained with the standard library. Update the synthetic batches and
@@ -56,3 +59,31 @@
   commit check. Wait for exit code 0 and verify the saved result.
   Report untested paths. See [the queue contract](report_jobs/README.md)
   for ownership, revision changes and recovery.
+
+## Check a new calculation
+
+For a separate local SQLite trial, get permission before downloading, editing or running
+code. Leave the starter and app untouched. Review the [source](https://github.com/primitivesystemsdev/examples/tree/python-worker-6113f6e8/python)
+and save the [0.0.11 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-6113f6e8/primitive_fastapi_forecast_demo-0.0.11-py3-none-any.whl)
+in an empty private folder outside both. Run there in Bash or Zsh with
+`shasum`, CPython 3.11+, SQLite, FastAPI, Pydantic 2 and HTTPX.
+
+```sh
+wheel=primitive_fastapi_forecast_demo-0.0.11-py3-none-any.whl
+printf '%s  %s\n' '026352fd0ff164e660aae6a582704b71186ea4d84e6b33c6945ffea24bc37ed2' "$wheel" |
+  shasum -a 256 -c - &&
+  env -u PYTHONHOME PYTHONPATH="./$wheel" python3 -BPS -c 'from first_worker.scaffold import main; main()' report_jobs --app-jobs &&
+  python3 -EB -m unittest -v report_jobs.test_jobs
+```
+
+Stop on error. Expect six tests before editing. Their sales test uses
+its own function. To check yours, follow **Adapt the calculation** in
+the generated `report_jobs/README.md`. Give `check_calculation` your
+request model, synthetic input and an independently known answer. With
+the sales adapter, try `{"amounts":[17,-5,23]}` and expect `{"total":35}`
+after the refund.
+
+Check that owner 7 reads the expected result after restart and owner 8
+gets 404. This uses simulated sign-in. Stop before wiring a real app.
+Keep imported helpers with the reviewed release. Only `calculation.py`
+is hashed for the revision.
