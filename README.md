@@ -419,6 +419,30 @@ def finish_one(database, owner, key, revision, batch):
 stop and check the original approval, queue and code. Read the receipt
 again as the same owner. Never submit again to recover the result.
 
+### Keep an existing sales endpoint
+
+Already store the approved amounts? Keep the handler and its sign-in checks.
+For a new worker, [check your own calculation with wheel 0.0.11](https://github.com/primitivesystemsdev/examples/blob/032ac0368cf8f41e84892a0d8743cd1592fff328/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
+in a separate directory. After the sales check passes, keep `sales.py`,
+`sales_request.py` and the edited `report_jobs/` together. Copy
+[handoff.py](handoff.py) and the license beside them. Use a fresh queue.
+
+```python
+from handoff import ReportHandoff
+from sales_request import Sales
+
+reports = ReportHandoff(database, approved, batch_model=Sales)
+```
+
+Use the [existing POST and GET pattern](#already-have-the-invoices-on-your-server)
+with your committed sales record. Store and approve the validated
+`model_dump()` with field names and defaults. The model must read those
+keys back unchanged. For example, `{"amounts":[31,7,15]}` yields
+`{"total":53}` after [targeted pickup](#add-report-routes-without-a-checkout).
+If the reply is lost, GET as the original owner. Stop on any missing or
+mismatched receipt. The default handoff, CSV and
+`finish_report.py` examples are for invoices.
+
 ### Compare a completed report with a TypeScript port
 
 **Lost a reply?** GET the original receipt as the same owner and stop.
