@@ -517,7 +517,8 @@ def read_match(key: Key, owner=Depends(current_owner)):
 Keep your existing URLs and add `responses` to their decorators. Clients
 using `openapi.json` can now distinguish a 202 pending POST from a 200
 completed replay. GET returns 200 for both states. Read `state` before
-using `result`.
+using `result`. [Recover a lost 202 from TypeScript](https://github.com/primitivesystemsdev/fastapi-background-worker/tree/main/receipt_client)
+with the original approval and one GET.
 
 **Already using `BackgroundTasks`?** Remove the slow calculation from the
 callback list, but keep short work like refreshing your app's cache. Replace
