@@ -5,10 +5,13 @@ import os
 import subprocess
 import sys
 import unittest
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from uuid import UUID
 
+import finish_report
 from demo import BATCHES, REVIEWED
 from report_jobs.jobs import Jobs
 
@@ -78,6 +81,26 @@ class FinishReportTest(unittest.TestCase):
             self.demo("finish")
         self.assertIn("No matching receipt", failed.exception.stderr)
         self.assertEqual(self.path.read_bytes(), before)
+
+    def test_in_place_restore_before_pickup_leaves_other_batch_pending(self):
+        self.jobs.submit(1, "march", BATCHES["march"])
+        backup = Jobs(self.path.with_name("backup.sqlite"))
+        backup.init()
+        pending = backup.submit(1, "march", BATCHES["april"])
+        snapshot = finish_report.approval(BytesIO(json.dumps(MARCH).encode()))
+
+        # SQLite can restore different contents without changing the file identity.
+        def restore(queue, owner, key):
+            receipt = Jobs.read(queue, owner, key)
+            if receipt["state"] == "pending":
+                with backup.connect("ro") as source, queue.connect() as destination:
+                    source.backup(destination)
+            return receipt
+
+        with patch.object(finish_report.Queue, "read", restore):
+            with self.assertRaisesRegex(SystemExit, "No matching receipt"):
+                finish_report.run(self.path, snapshot, work=True)
+        self.assertEqual(self.jobs.read(1, "march"), pending)
 
     def test_stop_before_picking_up_other_work(self):
         self.jobs.submit(1, "march", BATCHES["march"])

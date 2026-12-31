@@ -62,10 +62,27 @@ def main():
     print(run(args.database, snapshot, work=args.work))
 
 
+class ApprovedQueue(Queue):
+    """Check the actual row selected for calculation, even after a restore."""
+
+    def __init__(self, database, snapshot):
+        super().__init__(database)
+        owner, key, revision, digest = snapshot
+        self.expected = owner_key(owner), key, revision, digest
+
+    def _run(self, job):
+        if job is not None:
+            owner, key, payload = job
+            digest = hashlib.sha256(payload.encode()).hexdigest()
+            if (owner, key, self.revision, digest) != self.expected:
+                raise QueueError("No matching receipt. Check the original approval and queue.")
+        return super()._run(job)
+
+
 def run(database, snapshot, *, work):
     owner, key, revision, _ = snapshot
     try:
-        with Queue(database) as queue:
+        with ApprovedQueue(database, snapshot) as queue:
             state = match(queue, *snapshot)
             if state == "pending" and work:
                 if queue.revision != revision:
