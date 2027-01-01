@@ -1,0 +1,6 @@
+{
+  "owner": 7,
+  "id": "week-1",
+  "revision": "3db4caad5923611b434788b27a01fef26a26c205a72fd60983512d1b6802d880",
+  "batch": {"minutes": [10, 31, 42], "quantum": 15}
+}
