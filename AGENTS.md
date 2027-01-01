@@ -29,13 +29,12 @@
   in a disposable copy. The sales test in `report_jobs.test_jobs` writes
   its own calculation. For a separate wheel, [use its check](#check-a-new-calculation).
   Keep existing queues on their original code.
-- Edit `app.py` for app wiring, `report_jobs/routes.py` for validated inputs
-  and `report_jobs/calculation.py` for the pure function. Keep the function
-  self-contained with the standard library. Update the synthetic batches and
-  expected results with any intentional contract change.
-- When the host already owns the approved batch, use `handoff.ReportHandoff`
-  inside its synchronous handlers. Load the original snapshot by owner and
-  key. Keep amounts and the reviewed revision on the server.
+- In the standalone sample, edit `app.py` for wiring, `report_jobs/routes.py`
+  for validated inputs and `report_jobs/calculation.py` for the pure function.
+  Keep the function self-contained with the standard library. Update synthetic
+  batches and expected results with any intentional contract change.
+- **Already have a slow FastAPI endpoint?** [Keep your route](#keep-an-existing-route).
+  Keep the approved input and reviewed revision on the server.
 - To [watch a report](README.md#stream-a-saved-report-with-fastapi) without
   saving it again, use the original payment snapshot and close the stream on
   terminal events or errors. Read the receipt before using a result. The
@@ -61,6 +60,36 @@
   commit check. Wait for exit code 0 and verify the saved result.
   Report untested paths. See [the queue contract](report_jobs/README.md)
   for ownership, revision changes and recovery.
+
+## Keep an existing route
+
+On one host with no queue, skip `app.py` and `demo.py`. In a fresh copy,
+put your pure standard-library function in `report_jobs/calculation.py`
+as `calculate(batch)`. [Test it](README.md#check-your-edited-worker) with
+your Pydantic model, synthetic input and known answer in `test_calculation.py`.
+
+Copy `report_jobs/`, `handoff.py`, `finish_report.py` and `run_worker.py`
+into `app/` without overwriting files. Retain `LICENSE`. From `app/`,
+[initialize once](report_jobs/README.md#connect-your-existing-app).
+Share one absolute `REPORT_DB` path. Skip the sample router.
+
+Keep your [existing synchronous handlers](README.md#already-have-the-invoices-on-your-server).
+Use your server’s approval check and the same queue path.
+
+```python
+from app.handoff import ReportHandoff
+
+reports = ReportHandoff(database, approved, batch_model=YourModel)
+```
+
+Load the committed `row` by signed-in owner and key on each request.
+Return `reports.submit(owner, key, row.revision, row.batch)` from POST
+and `reports.receipt(owner, key, row.revision, row.batch)` from GET.
+After a lost reply, GET and stop.
+
+With separate permission, [finish just that request](README.md#finish-one-approved-report)
+from `app/` using its original approval. GET again and read `result` only
+when `state` is `succeeded`.
 
 ## Check a new calculation
 
