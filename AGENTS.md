@@ -65,25 +65,26 @@
 ## Check a new calculation
 
 For a separate local SQLite trial, get permission before downloading, editing or running
-code. Leave the starter and app untouched. Review the [source](https://github.com/primitivesystemsdev/examples/tree/python-worker-6113f6e8/python)
-and save the [0.0.11 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-6113f6e8/primitive_fastapi_forecast_demo-0.0.11-py3-none-any.whl)
+code. Leave the starter and app untouched. Review the [source](https://github.com/primitivesystemsdev/examples/tree/python-worker-1d814551/python)
+and save the [0.0.15 wheel](https://github.com/primitivesystemsdev/examples/releases/download/python-worker-1d814551/primitive_fastapi_forecast_demo-0.0.15-py3-none-any.whl)
 in an empty private folder outside both. Run there in Bash or Zsh with
 `shasum`, CPython 3.11+, SQLite, FastAPI, Pydantic 2 and HTTPX.
 
 ```sh
-wheel=primitive_fastapi_forecast_demo-0.0.11-py3-none-any.whl
-printf '%s  %s\n' '026352fd0ff164e660aae6a582704b71186ea4d84e6b33c6945ffea24bc37ed2' "$wheel" |
+wheel=primitive_fastapi_forecast_demo-0.0.15-py3-none-any.whl
+printf '%s  %s\n' '9814e2fb9664769cce2234b2c0383c844ff5b0301ebc3c2bc00a6d50e0f91c35' "$wheel" |
   shasum -a 256 -c - &&
   env -u PYTHONHOME PYTHONPATH="./$wheel" python3 -BPS -c 'from first_worker.scaffold import main; main()' report_jobs --app-jobs &&
   python3 -EB -m unittest -v report_jobs.test_jobs
 ```
 
-Stop on error. Expect six tests before editing. Their sales test uses
+Stop on error. Expect eight tests before editing. Their sales test uses
 its own function. To check yours, follow **Adapt the calculation** in
 the generated `report_jobs/README.md`. Give `check_calculation` your
 request model, synthetic input and an independently known answer. With
 the sales adapter, try `{"amounts":[17,-5,23]}` and expect `{"total":35}`
-after the refund.
+after the refund. For slow calculations, use the timeout in the generated
+guide. It stops the direct worker only. Cleanup can take longer.
 
 Check that owner 7 reads the expected result after restart and owner 8
 gets 404. This uses simulated sign-in. Stop before wiring a real app.

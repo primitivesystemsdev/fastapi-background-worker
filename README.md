@@ -315,10 +315,11 @@ root. Setup may download packages.
 uv run --locked --group demo python -EB -m unittest -v test_calculation
 ```
 
-Expect one passing test. A fresh FastAPI app recovers the pending request
+Expect two passing tests. A fresh FastAPI app recovers the pending request
 without the POST response body. After a separate worker finishes, owner 7
 gets the answer and owner 8 gets 404. The test uses simulated sign-in and
-a temporary SQLite file.
+a temporary SQLite file. The other test cancels a worker during startup
+and checks that it exits.
 
 To try the [sales example](report_jobs/README.md#adapt-the-calculation),
 copy the `Sales` class and Pydantic imports into `test_calculation.py`
@@ -333,8 +334,11 @@ EXPECTED = {"total": 33}
 ```
 
 Run the same command again. Use small synthetic inputs and an answer
-you worked out independently. The worker has two minutes and uses only
-the standard library. Keep existing queues with their original code.
+you worked out independently. Use only the standard library in the worker.
+After two minutes or on cancellation, the trial stops its direct worker
+and waits for it to exit. Cleanup can take longer. This cannot stop
+descendant processes or undo side effects. Keep existing queues with
+their original code.
 
 ### Try your own total with Copier
 
@@ -463,9 +467,9 @@ Using FastCRUD? [Read one shop’s paid orders across two pages](https://github.
 and check that a later edit leaves the saved total unchanged.
 
 Already store the approved amounts? Keep the handler and its sign-in checks.
-For a new worker, [check your own calculation with wheel 0.0.11](https://github.com/primitivesystemsdev/examples/blob/032ac0368cf8f41e84892a0d8743cd1592fff328/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
-in a separate directory. After the sales check passes, keep `sales.py`,
-`sales_request.py` and the edited `report_jobs/` together. Copy
+For a new worker, [check your own calculation with wheel 0.0.15](https://github.com/primitivesystemsdev/examples/blob/2b45eeea6f2f2b1d3fb5215d68dfe7caf66eb110/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
+in a separate directory. After the sales check passes, keep `sales_request.py`
+and the edited `report_jobs/` together. Copy
 [handoff.py](handoff.py) and the license beside them. Use a fresh queue.
 
 ```python
