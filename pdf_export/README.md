@@ -61,26 +61,37 @@ calculation finishes, 202 with `awaiting_pdf` before the PDF is saved, and
 
 Run this in an operator script from the repository root, with ReportLab
 installed. Load `owner`, `key` and `row` from your trusted payment record.
-Check operator approval for that exact snapshot before starting.
+Check operator approval for that exact snapshot and make sure no worker is active.
+Keep [finish_report.py](../finish_report.py) and [run_worker.py](../run_worker.py)
+beside the handoff. The operator needs a private queue file (mode 600).
 Keep the owner's original `int` or `UUID` type, and use the app's absolute
 `database` path.
 
 ```python
+import json
+
+from finish_report import run
 from handoff import ReportHandoff
 from report_pdf import build_report_pdf
 
 reports = ReportHandoff(database, lambda *_: False)
 record = (owner, key, row.revision, row.batch)
 
-reports.receipt(*record)
-reports.jobs.work_request(owner, key)
+receipt = json.loads(reports.receipt(*record).body)
+if receipt["state"] == "pending":
+    snapshot = (owner, key, receipt["revision"], receipt["inputSha256"])
+    run(database, snapshot, work=True)
 digest = build_report_pdf(reports, *record)
 ```
 
-`work_request` runs the calculation for this owner and key, then saves its
-JSON result. It creates no PDF. `build_report_pdf` checks the receipt,
-renders the saved result and stores the file. It returns the PDF's SHA-256,
-or `None` if the calculation is still pending.
+`reports.receipt` verifies the revision and input digest against your
+original payment record. The [approved pickup](../README.md#finish-one-approved-report)
+checks them again on the row selected for this owner and key. On a mismatch,
+stop and check the original record and queue. Never approve a replacement.
+
+`build_report_pdf` checks the receipt, renders the saved result and stores
+the file. It returns the PDF's SHA-256, or `None` if the calculation is
+still pending.
 
 ## Resume safely
 

@@ -1,6 +1,6 @@
 """Optional saved PDF for one completed report in an existing FastAPI app.
 
-After reports.jobs.work_request(owner, key), the operator runs the build step:
+After the approved pickup in pdf_export/README.md, the operator saves the PDF:
 
     build_report_pdf(reports, owner, key, revision, batch)
 

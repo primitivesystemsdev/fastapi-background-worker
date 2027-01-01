@@ -24,10 +24,7 @@ def step():
     action = sys.argv[1]
     reports = ReportHandoff(os.environ["REPORT_DB"], lambda *_: False)
     record = (1, "march", REVIEWED, BATCHES["march"])
-    if action == "calculate":
-        reports.receipt(*record)
-        print(reports.jobs.work_request(*record[:2]))
-    elif action == "render":
+    if action == "render":
         print(build_report_pdf(reports, *record))
     elif action == "download":
         app = FastAPI()
@@ -86,7 +83,7 @@ class RestartTest(unittest.TestCase):
         self.assertIn(b"202", run("demo.py", "approve", "march"))
         self.assertEqual(restart("download").strip(), b"pending")
         print("POST 202, then GET pending", flush=True)
-        self.assertEqual(restart("calculate").strip(), b"True")
+        self.assertEqual(run("demo.py", "finish", "march").strip(), b"succeeded")
         self.assertEqual(restart("download").strip(), b"awaiting_pdf")
         print("Calculation finished, GET awaiting_pdf", flush=True)
 
@@ -97,7 +94,7 @@ class RestartTest(unittest.TestCase):
         self.assertIn("125 cents", page.extract_text())
         self.assertIn("2 invoices", page.extract_text())
         digest = hashlib.sha256(pdf).hexdigest()
-        self.assertEqual(restart("calculate").strip(), b"False")
+        self.assertEqual(run("demo.py", "finish", "march").strip(), b"succeeded")
         self.assertEqual(restart("render").decode().strip(), digest)
         self.assertEqual(restart("download"), pdf)
         return pdf
