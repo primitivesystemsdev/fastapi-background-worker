@@ -1,24 +1,33 @@
 """An existing app owns both the payment and its approval. No listener."""
 
 import asyncio
+import base64
 import hashlib
 import json
 import shutil
 import subprocess
 import sys
 import unittest
+from importlib import import_module
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
+from unittest.mock import patch
 from uuid import UUID
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
 from httpx import ASGITransport, AsyncClient
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from demo import REVIEWED
 from handoff import RECEIPT_RESPONSES, SUBMIT_RESPONSES, ReportHandoff
-from report_csv import CSV_RESPONSES, report_csv
+from report_csv import CSV_RESPONSES, SALES_CSV_RESPONSES, report_csv, sales_csv
 from report_jobs.jobs import Jobs, encode
+
+
+class Sales(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    amounts: list[int] = Field(min_length=1, max_length=100)
+    fee: int = 0
 
 
 class HandoffTest(unittest.IsolatedAsyncioTestCase):
@@ -38,10 +47,6 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
         )
 
     def test_custom_snapshot_must_already_be_normalized(self):
-        class Sales(BaseModel):
-            amounts: list[int]
-            fee: int = 0
-
         path = Path(self.enterContext(TemporaryDirectory())) / "sales.sqlite"
         Jobs(path).init()
         batch = {"amounts": [17, 23], "fee": 0}
@@ -69,6 +74,70 @@ class HandoffTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as mismatch:
             reader.receipt(*record[:3], {**batch, "fee": 1})
         self.assertEqual(mismatch.exception.status_code, 409)
+
+    async def test_reopen_sales_csv(self):
+        # Run the sales worker in a separate copy. Leave the invoice sample intact.
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        app_dir = Path(mkdtemp(prefix="_sales_", dir=root))
+        package = app_dir / "report_jobs"
+        package.mkdir()
+        source = Path(__file__).resolve().parent
+        for name in ("handoff.py", "finish_report.py", "run_worker.py",
+                     "report_jobs/__init__.py", "report_jobs/jobs.py", "report_jobs/routes.py"):
+            shutil.copyfile(source / name, app_dir / name)
+        (package / "calculation.py").write_text(
+            'def calculate(batch): return {"total": sum(batch["amounts"]) - batch["fee"]}\n'
+        )
+        with patch.dict(sys.modules), patch.object(sys, "path", [str(root), *sys.path]):
+            sales = import_module(f"{app_dir.name}.handoff")
+        path = root / "sales.sqlite"
+        jobs = sales.Jobs(path)
+        jobs.init()
+        batch = {"amounts": [17, -5, 23], "fee": 0}
+        revision = jobs.revision
+        record = (7, "may", revision, batch)
+        writer = sales.ReportHandoff(path, lambda *args: args == record, batch_model=Sales)
+        self.assertEqual(writer.submit(*record).status_code, 202)
+
+        async def download(owner=7, snapshot=batch):
+            app = FastAPI()
+            reader = sales.ReportHandoff(path, self.fail, batch_model=Sales)
+
+            @app.get("/sales/{key}/total.csv", response_class=Response, responses=SALES_CSV_RESPONSES)
+            def download_total(key: str, user=Depends(lambda: owner)):
+                return sales_csv(reader, user, key, revision, snapshot)
+
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as api:
+                return await api.get("/sales/may/total.csv")
+
+        pending = await download()
+        self.assertEqual((pending.status_code, pending.json()), (202, {"state": "pending"}))
+        self.assertNotIn("content-disposition", pending.headers)
+        self.assertNotIn("content-digest", pending.headers)
+        approval = {"owner": 7, "id": "may", "revision": revision, "batch": batch}
+        await asyncio.to_thread(
+            subprocess.run, [sys.executable, "-EBS", "finish_report.py", str(path), "--work"],
+            input=json.dumps(approval), text=True, cwd=app_dir, check=True, timeout=15,
+        )
+
+        def digest(body):
+            return "sha-256=:" + base64.b64encode(hashlib.sha256(body).digest()).decode("ascii") + ":"
+
+        first = await download()
+        expected = first.headers["content-digest"]
+        self.assertNotEqual(digest(first.content[:-1]), expected)  # Interrupted transfer.
+        response = await download()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.headers["content-disposition"], 'attachment; filename="sales-total.csv"')
+        self.assertEqual(response.content, b"total\r\n35\r\n")
+        self.assertEqual(response.headers["content-digest"], expected)
+        self.assertEqual(digest(response.content), expected)
+        self.assertEqual((await download(owner=8)).status_code, 404)
+        self.assertEqual((await download(snapshot={**batch, "fee": 1})).status_code, 409)
+        with jobs.connect() as db, db:
+            db.execute("UPDATE app_jobs SET result=?", ('{"total":true}',))
+        self.assertEqual((await download()).status_code, 500)
 
     def test_csv_without_an_exact_match(self):
         path = Path(self.enterContext(TemporaryDirectory())) / "reports.sqlite"

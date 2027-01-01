@@ -491,11 +491,50 @@ as the original owner and stop. Investigate a missing or mismatched receipt.
 For example, a request for `{"amounts":[17,-5,23]}` saves
 `{"amounts":[17,-5,23],"fee":0}`. With permission to [finish just that report](#finish-one-approved-report),
 include the saved `fee` in the snapshot. Expect `{"total":35}`
-in the next GET. The CSV example is specific to invoices.
+in the next GET. You can also [download the saved total](#download-the-saved-sales-total).
 
 Starting without a checkout? [Check your own calculation with wheel 0.0.15](https://github.com/primitivesystemsdev/examples/blob/2b45eeea6f2f2b1d3fb5215d68dfe7caf66eb110/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
 in a separate directory. Copy `handoff.py` and the license beside the sales
 model and generated package. Use the [wheel’s targeted pickup](#add-report-routes-without-a-checkout).
+
+### Download the saved sales total
+
+If the download stops, keep the original key. Sign in as the same owner
+and repeat only the GET. Do not submit the report again.
+
+In the [sales app](#keep-an-existing-sales-endpoint), copy
+[report_csv.py](report_csv.py) beside `handoff.py`. Use your existing
+`reports`, `current_owner`, `Key` and server-side sales lookup.
+
+```python
+from fastapi import Depends, HTTPException, Response
+from report_csv import SALES_CSV_RESPONSES, sales_csv
+
+
+@app.get("/sales/{key}/total.csv", response_class=Response, responses=SALES_CSV_RESPONSES)
+def download_total(key: Key, owner=Depends(current_owner)):
+    row = sales.for_owner(owner, key)  # Check access on every GET.
+    if row is None:
+        raise HTTPException(404, headers={"Cache-Control": "no-store"})
+    return sales_csv(reports, owner, key, row.revision, row.batch)
+```
+
+A 202 is pending JSON. Save only a 200 `text/csv` response to a new
+private file. For the May example, expect `total` and `35` on separate
+lines. The GET reads the saved answer without running your calculation.
+Stop on a 404 or 409 and check the original account and approval.
+
+For a client that saves files, send `Accept-Encoding: identity`. Base64-encode
+the SHA-256 digest of the exact response bytes. Keep the file only if
+`Content-Digest` matches `sha-256=:<encoded digest>:`. Discard partial bytes.
+The digest checks the transfer. The app checks access on each GET.
+
+Try a fresh app and a separate worker with synthetic sales in a temporary
+directory. Setup can download dependencies.
+
+```sh
+uv run --locked --group demo python -B -m unittest test_handoff.HandoffTest.test_reopen_sales_csv
+```
 
 ### Compare a completed report with a TypeScript port
 
