@@ -18,7 +18,8 @@ March result with TypeScript](#compare-the-completed-march-match) before conside
 The Python invoice worker stays local. The [separate Primitive stock forecast](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project)
 sends a stock count, seed and trial count to a different TypeScript job.
 
-Have a Python function? [Try your own total with Copier](#try-your-own-total-with-copier).
+Have a Python function? [Check your edited worker through FastAPI](#check-your-edited-worker)
+or [try your own total with Copier](#try-your-own-total-with-copier).
 
 Already have a FastAPI app? [Use your request model in this starter](report_jobs/README.md#adapt-the-calculation),
 [generate a router without a checkout](#add-report-routes-without-a-checkout)
@@ -301,6 +302,39 @@ a concurrent file swap.
   Keep one worker, one private persistent disk and the original code for
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
+
+### Check your edited worker
+
+The sales test in `report_jobs.test_jobs` writes its own calculation.
+[test_calculation.py](test_calculation.py) runs your copy of
+[calculation.py](report_jobs/calculation.py). In a fresh starter with
+Python 3.11+ and uv, try the invoice sample first. Run from the project
+root. Setup may download packages.
+
+```sh
+uv run --locked --group demo python -EB -m unittest -v test_calculation
+```
+
+Expect one passing test. A fresh FastAPI app recovers the pending request
+without the POST response body. After a separate worker finishes, owner 7
+gets the answer and owner 8 gets 404. The test uses simulated sign-in and
+a temporary SQLite file.
+
+To try the [sales example](report_jobs/README.md#adapt-the-calculation),
+copy the `Sales` class and Pydantic imports into `test_calculation.py`
+above `MODEL`. Skip the router mount. In this copy only, replace
+`report_jobs/calculation.py` with the sales `calculate` function.
+Set these three values in the test.
+
+```python
+MODEL = Sales
+REQUEST = {"amounts": [17, -5, 23], "fee": 2}
+EXPECTED = {"total": 33}
+```
+
+Run the same command again. Use small synthetic inputs and an answer
+you worked out independently. The worker has two minutes and uses only
+the standard library. Keep existing queues with their original code.
 
 ### Try your own total with Copier
 

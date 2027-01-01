@@ -25,6 +25,7 @@ _exclude:
   - '!/report_jobs/jobs.py'
   - '!/report_jobs/routes.py'
   - '!/report_jobs/test_jobs.py'
+  - '!/test_calculation.py'
   - '!/test_finish_report.py'
   - '!/test_handoff.py'
   - '!/test_invoice_tools.py'

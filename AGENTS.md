@@ -25,7 +25,9 @@
   `pending`, `succeeded`, two invoices, then no pending work. Setup may download
   packages. No account, listener or real data is needed.
 - **Bringing your own calculation?** [Try a total without FastAPI](README.md#try-your-own-total-with-copier)
-  or [check your request model through FastAPI](#check-a-new-calculation).
+  or [test this starter’s edited worker through FastAPI](README.md#check-your-edited-worker)
+  in a disposable copy. The sales test in `report_jobs.test_jobs` writes
+  its own calculation. For a separate wheel, [use its check](#check-a-new-calculation).
   Keep existing queues on their original code.
 - Edit `app.py` for app wiring, `report_jobs/routes.py` for validated inputs
   and `report_jobs/calculation.py` for the pure function. Keep the function
