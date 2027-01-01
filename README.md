@@ -23,7 +23,7 @@ or [try your own total with Copier](#try-your-own-total-with-copier).
 
 Already have a FastAPI app? [Use your request model in this starter](report_jobs/README.md#adapt-the-calculation),
 [generate a router without a checkout](#add-report-routes-without-a-checkout)
-or [keep your existing payment handlers](#already-have-the-invoices-on-your-server).
+or keep your [sales](#keep-an-existing-sales-endpoint) or [payment handlers](#already-have-the-invoices-on-your-server).
 [Check a TypeScript port against your saved totals](#compare-a-completed-report-with-a-typescript-port).
 
 The starter includes [instructions for coding agents](AGENTS.md). The
@@ -317,8 +317,9 @@ uv run --locked --group demo python -EB -m unittest -v test_calculation
 
 Expect two passing tests. A fresh FastAPI app recovers the pending request
 without the POST response body. After a separate worker finishes, owner 7
-gets the answer and owner 8 gets 404. The test uses simulated sign-in and
-a temporary SQLite file. The other test cancels a worker during startup
+gets the answer and owner 8 gets 404. Owner 9’s earlier request with the
+same ID and input stays pending. The test uses simulated sign-in and a
+temporary SQLite file. The other test cancels a worker during startup
 and checks that it exits.
 
 To try the [sales example](report_jobs/README.md#adapt-the-calculation),
@@ -329,8 +330,8 @@ Set these three values in the test.
 
 ```python
 MODEL = Sales
-REQUEST = {"amounts": [17, -5, 23], "fee": 2}
-EXPECTED = {"total": 33}
+REQUEST = {"amounts": [17, -5, 23]}
+EXPECTED = {"total": 35}
 ```
 
 Run the same command again. Use small synthetic inputs and an answer
@@ -467,10 +468,11 @@ Using FastCRUD? [Read one shop’s paid orders across two pages](https://github.
 and check that a later edit leaves the saved total unchanged.
 
 Already store the approved amounts? Keep the handler and its sign-in checks.
-For a new worker, [check your own calculation with wheel 0.0.15](https://github.com/primitivesystemsdev/examples/blob/2b45eeea6f2f2b1d3fb5215d68dfe7caf66eb110/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
-in a separate directory. After the sales check passes, keep `sales_request.py`
-and the edited `report_jobs/` together. Copy
-[handoff.py](handoff.py) and the license beside them. Use a fresh queue.
+In a fresh starter or Copier project, [check the sales calculation](#check-your-edited-worker).
+Put the same `Sales` class and Pydantic imports in `sales_request.py`. Copy it
+into your app alongside [handoff.py](handoff.py), the edited `report_jobs/`,
+`finish_report.py`, `run_worker.py` and the license. [Set up a new queue](report_jobs/README.md#connect-your-existing-app)
+and stop before mounting the router. Use this handoff in your existing app.
 
 ```python
 from handoff import ReportHandoff
@@ -479,14 +481,21 @@ from sales_request import Sales
 reports = ReportHandoff(database, approved, batch_model=Sales)
 ```
 
-Use the [existing POST and GET pattern](#already-have-the-invoices-on-your-server)
-with your committed sales record. Store and approve the validated
-`model_dump()` with field names and defaults. The model must read those
-keys back unchanged. For example, `{"amounts":[31,7,15]}` yields
-`{"total":53}` after [targeted pickup](#add-report-routes-without-a-checkout).
-If the reply is lost, GET as the original owner. Stop on any missing or
-mismatched receipt. The default handoff, CSV and
-`finish_report.py` examples are for invoices.
+Use the [existing POST and GET handlers](#already-have-the-invoices-on-your-server)
+with this `reports` instance and your committed sales record. Replace the
+slow `BackgroundTasks` callback with `reports.submit` before returning 202.
+Store and approve the validated `model_dump()` with field names and defaults.
+The model must read those keys back unchanged. If the reply is lost, GET
+as the original owner and stop. Investigate a missing or mismatched receipt.
+
+For example, a request for `{"amounts":[17,-5,23]}` saves
+`{"amounts":[17,-5,23],"fee":0}`. With permission to [finish just that report](#finish-one-approved-report),
+include the saved `fee` in the snapshot. Expect `{"total":35}`
+in the next GET. The CSV example is specific to invoices.
+
+Starting without a checkout? [Check your own calculation with wheel 0.0.15](https://github.com/primitivesystemsdev/examples/blob/2b45eeea6f2f2b1d3fb5215d68dfe7caf66eb110/python/first_worker/README.md#check-your-own-calculation-from-a-wheel)
+in a separate directory. Copy `handoff.py` and the license beside the sales
+model and generated package. Use the [wheel’s targeted pickup](#add-report-routes-without-a-checkout).
 
 ### Compare a completed report with a TypeScript port
 
@@ -675,7 +684,7 @@ snapshot = {
 ```
 
 Keep the authenticated owner's ID as an integer or a lowercase dashed UUID
-string. Preserve invoice order. Use a trusted source.
+string. Preserve the validated field names, defaults and list order. Use a trusted source.
 The command compares the record with the saved request. Your app remains
 responsible for authentication and approval.
 Never fill in missing fields from a caller, a queue search or today's code.

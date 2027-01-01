@@ -2,12 +2,13 @@
 
 import asyncio
 import hashlib
+import json
 import subprocess
 import sys
 import unittest
 from contextlib import suppress
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from unittest.mock import patch
 
 from fastapi import FastAPI
@@ -42,8 +43,8 @@ async def _stop_trial(start):
             continue
 
 
-async def _run_trial(args, cwd):
-    start = asyncio.create_task(asyncio.create_subprocess_exec(*args, cwd=cwd))
+async def _run_trial(args, cwd, *, stdin=None):
+    start = asyncio.create_task(asyncio.create_subprocess_exec(*args, cwd=cwd, stdin=stdin))
     try:
         child = await asyncio.shield(start)
         await child.wait()
@@ -68,6 +69,12 @@ class CalculationTest(unittest.IsolatedAsyncioTestCase):
         jobs = Jobs(database)
         jobs.init()
         approved_input = encode(MODEL.model_validate(REQUEST).model_dump())
+        snapshot = {
+            "owner": 7, "id": "trial", "revision": jobs.revision,
+            "batch": json.loads(approved_input),
+        }
+        # A queue-wide worker would pick this other owner's job first.
+        earlier = jobs.submit(9, "trial", snapshot["batch"])
         answer = encode(EXPECTED)
         url = "/api/reports/trial"
 
@@ -99,11 +106,16 @@ class CalculationTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(pending.status_code, 200)
             self.assertEqual(pending.json(), receipt)
 
-        async with asyncio.timeout(120):
-            await _run_trial(
-                [sys.executable, "-EBS", "-m", "report_jobs", "work", str(database)],
-                cwd=root,
-            )
+        # Use the original approval, independent of the receipt and raw POST body.
+        with TemporaryFile(dir=directory) as source:
+            source.write(json.dumps(snapshot, separators=(",", ":")).encode())
+            source.seek(0)
+            async with asyncio.timeout(120):
+                await _run_trial(
+                    [sys.executable, "-EBS", "finish_report.py", str(database), "--work"],
+                    cwd=root, stdin=source,
+                )
+        self.assertEqual(jobs.read(9, "trial"), earlier)
         async with client(8) as api:
             self.assertEqual((await api.get(url)).status_code, 404)
         async with client(7) as api:
