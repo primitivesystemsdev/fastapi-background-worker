@@ -18,7 +18,8 @@ March result with TypeScript](#compare-the-completed-march-match) before conside
 The Python invoice worker stays local. The [separate Primitive stock forecast](https://github.com/primitivesystemsdev/examples/blob/main/python/README.md#connect-a-development-project)
 sends a stock count, seed and trial count to a different TypeScript job.
 
-Have a Python function? [Check your edited worker through FastAPI](#check-your-edited-worker)
+Have a Python function? [Try a saved report without a checkout](#reopen-a-report-without-a-checkout),
+[check your edited worker through FastAPI](#check-your-edited-worker)
 or [try your own total with Copier](#try-your-own-total-with-copier).
 
 Already have a FastAPI app? [Use your request model in this starter](report_jobs/README.md#adapt-the-calculation),
@@ -302,6 +303,29 @@ a concurrent file swap.
   Keep one worker, one private persistent disk and the original code for
   outstanding work. A crash can repeat work. Use this for bounded JSON
   calculations, never for charging a card or sending an email.
+
+### Reopen a report without a checkout
+
+**Lost a reply?** Keep or restore the original `fastapi-hours/` folder,
+including `approved.json`, the reviewed code and hidden `.hours/` queue.
+From that folder, run only `python3 -EB hours.py read`. Stop even if
+it says `pending`. A fresh ZIP has no saved requests.
+
+For a new trial with Python 3.11+, SQLite, FastAPI and Pydantic 2, save
+[fastapi-hours.zip](https://github.com/primitivesystemsdev/fastapi-background-worker/releases/download/fastapi-hours-v1/fastapi-hours.zip)
+in a new private folder. From there in Bash or Zsh, verify and extract it.
+
+```sh
+printf '%s  %s\n' 'e038efec3f71f4de2b5c1f006f25bc194fc406a20296bbb7fc00b42adcbe1271' fastapi-hours.zip |
+  shasum -a 256 -c - &&
+  mkdir -m 700 trial &&
+  python3 -ISB -m zipfile -e fastapi-hours.zip trial
+```
+
+On success, follow the three commands in `trial/fastapi-hours/README.md`.
+The simulated page closes at 202. A separate worker rounds three time
+entries. GET `/hours/week-1` returns `{"units": 7}`. The trial runs offline
+with synthetic sign-in.
 
 ### Check your edited worker
 
